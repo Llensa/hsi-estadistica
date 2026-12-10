@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { Confirmacion } from '../core/confirmacion';
 import { Estado } from '../core/estado';
 import { exportarExcel } from '../core/exportar';
@@ -31,6 +39,7 @@ const SECUNDARIO =
 export class AccionesMes {
   private readonly estado = inject(Estado);
   private readonly confirmacion = inject(Confirmacion);
+  private readonly injector = inject(Injector);
 
   protected readonly boton = SECUNDARIO;
   protected readonly exportando = signal(false);
@@ -48,11 +57,23 @@ export class AccionesMes {
   });
 
   protected imprimirTodo(): void {
-    document.body.classList.add(IMPRIMIR_MES);
-    window.addEventListener('afterprint', () => document.body.classList.remove(IMPRIMIR_MES), {
-      once: true,
-    });
-    window.print();
+    // Primero se arman las hojas de cada profesional y, ya dibujadas, se abre la impresión
+    this.estado.imprimiendoMes.set(true);
+    afterNextRender(
+      () => {
+        document.body.classList.add(IMPRIMIR_MES);
+        window.addEventListener(
+          'afterprint',
+          () => {
+            document.body.classList.remove(IMPRIMIR_MES);
+            this.estado.imprimiendoMes.set(false);
+          },
+          { once: true }
+        );
+        window.print();
+      },
+      { injector: this.injector }
+    );
   }
 
   protected async exportar(): Promise<void> {

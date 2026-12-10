@@ -34,7 +34,7 @@ import type { ReporteProfesional } from '../core/types';
         <tbody>
           <tr>
             <td [class]="celda + ' text-center'">2,1</td>
-            <td [attr.colspan]="16" [class]="celda + ' text-center text-base font-bold'">
+            <td [attr.colspan]="17" [class]="celda + ' text-center text-base font-bold'">
               Resumen Mensual de Consultorio Externo
             </td>
             <td [class]="celda">1. Hoja N° {{ d.hoja }}</td>
@@ -45,13 +45,13 @@ import type { ReporteProfesional } from '../core/types';
             <td [class]="celda + ' font-semibold'">{{ r.establecimiento }}</td>
             <td [attr.colspan]="12" [class]="celda + ' font-semibold'">DOC.: {{ r.doc }}</td>
             <td [attr.colspan]="4" [class]="celda">3. MES {{ r.meses }}</td>
-            <td [attr.colspan]="3" [class]="celda">4. AÑO {{ r.anio }}</td>
+            <td [attr.colspan]="4" [class]="celda">4. AÑO {{ r.anio }}</td>
           </tr>
           <tr>
             <td [class]="celda">{{ d.localidad }}</td>
             <td [attr.colspan]="8" [class]="celda"></td>
             <td [attr.colspan]="6" [class]="celda">6. DEPENDENCIA ADMINISTRATIVA</td>
-            <td [attr.colspan]="2" [class]="celda">{{ d.dependencia }}</td>
+            <td [attr.colspan]="3" [class]="celda">{{ d.dependencia }}</td>
             <td [class]="celda">7. REGIÓN SANITARIA {{ d.region }}</td>
             <td [class]="celda">V {{ r.varones || '' }}</td>
             <td [class]="celda">M {{ r.mujeres || '' }}</td>
@@ -59,6 +59,7 @@ import type { ReporteProfesional } from '../core/types';
           <tr>
             <th rowspan="3" scope="col" [class]="th">8. SERVICIO</th>
             <th [attr.colspan]="16" scope="colgroup" [class]="th">10. EDAD Y SEXO</th>
+            <th rowspan="3" scope="col" [class]="th + ' whitespace-normal'">Sin especificar</th>
             <th rowspan="3" scope="col" [class]="th">11. TOTAL</th>
             <th colspan="2" rowspan="2" scope="colgroup" [class]="th">12. OBRA SOCIAL</th>
           </tr>
@@ -81,6 +82,7 @@ import type { ReporteProfesional } from '../core/types';
               @for (v of edad(s); track $index) {
                 <td [class]="num">{{ v || '' }}</td>
               }
+              <td [class]="num">{{ s.se || '' }}</td>
               <td [class]="num + ' font-semibold'">{{ s.total }}</td>
               <td [class]="num">{{ s.osSi }}</td>
               <td [class]="num">{{ s.osNo }}</td>
@@ -91,6 +93,7 @@ import type { ReporteProfesional } from '../core/types';
             @for (v of edad(r.totales); track $index) {
               <td [class]="num">{{ v }}</td>
             }
+            <td [class]="num">{{ r.totales.se }}</td>
             <td [class]="num">{{ r.totales.total }}</td>
             <td [class]="num">{{ r.totales.osSi }}</td>
             <td [class]="num">{{ r.totales.osNo }}</td>
@@ -99,13 +102,10 @@ import type { ReporteProfesional } from '../core/types';
       </table>
     </div>
 
-    @if (r.sinEspecificar > 0) {
-      <p class="mt-2 text-xs text-slate-600">
-        {{ r.sinEspecificar }}
-        {{ r.sinEspecificar === 1 ? 'atención tiene' : 'atenciones tienen' }} género sin
-        especificar: cuentan en 11. TOTAL pero no en 10. EDAD Y SEXO.
-      </p>
-    }
+    <p class="mt-2 text-xs text-slate-600">
+      Sin especificar: atenciones con otro valor o vacío en "Género autopercibido", de todas las
+      edades. 11. TOTAL = V + M + Sin especificar.
+    </p>
   `,
 })
 export class ResumenMensual {

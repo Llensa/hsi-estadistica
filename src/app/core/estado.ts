@@ -42,6 +42,12 @@ export class Estado {
   /** Qué se ve, se imprime y se exporta */
   readonly formato = signal<Formato>('completa');
 
+  /**
+   * Las hojas de 'Imprimir todo el mes' se arman solo mientras se imprime.
+   * Antes estaban siempre armadas (ocultas) y cada cambio redibujaba todas las planillas.
+   */
+  readonly imprimiendoMes = signal(false);
+
   /** Campos del resumen mensual que no vienen en HSI. Solo en memoria. */
   readonly datosRmce = signal<DatosRmce>(DATOS_RMCE_VACIOS);
 

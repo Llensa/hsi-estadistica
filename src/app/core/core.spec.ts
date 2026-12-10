@@ -290,6 +290,8 @@ describe('resumen mensual (RMCE)', () => {
   it('TOTAL incluye género sin especificar y no cuenta las filas descartadas', () => {
     expect(rmce.totales.total).toBe(5);
     expect(rmce.sinEspecificar).toBe(1);
+    expect(rmce.servicios[0].se).toBe(1);
+    expect(rmce.totales.se).toBe(1);
     expect(rmce.nuevos + rmce.repetidos).toBe(5);
     expect(rmce.varones).toBe(2);
     expect(rmce.mujeres).toBe(2);
@@ -297,21 +299,27 @@ describe('resumen mensual (RMCE)', () => {
   it('obra social SI y NO', () => {
     expect([rmce.totales.osSi, rmce.totales.osNo]).toEqual([3, 2]);
   });
-  it('respeta la grilla del formulario: 20 columnas, encabezados en su lugar', () => {
+  it('respeta la grilla del formulario: 21 columnas, Sin especificar después de las edades', () => {
     const filas = filasRmce(rmce, { localidad: 'SAN MARTÍN', dependencia: '', region: 'V', hoja: '' });
-    expect(filas.every((f) => f.length === 20)).toBeTrue();
+    expect(filas.every((f) => f.length === 21)).toBeTrue();
     expect(filas[0][3]).toBe('Resumen Mensual de Consultorio Externo');
-    expect(filas[0].slice(18)).toEqual([`N ${rmce.nuevos}`, `R ${rmce.repetidos}`]);
+    expect(filas[0].slice(19)).toEqual([`N ${rmce.nuevos}`, `R ${rmce.repetidos}`]);
     expect(filas[2].slice(0, 2)).toEqual(['CS Prueba', 'DOC.: GUIDOLIN']);
     expect(filas[2][13]).toBe('3. MES 3');
-    expect(filas[2][17]).toBe('4. AÑO 2026');
+    expect(filas[2][18]).toBe('4. AÑO 2026');
     expect(filas[3][0]).toBe('SAN MARTÍN');
-    expect(filas[3][17]).toBe('7. REGIÓN SANITARIA V');
-    expect(filas[filas.length - 1][0]).toBe('13. TOTALES');
-    expect(filas[filas.length - 1][17]).toBe(5);
+    expect(filas[3][18]).toBe('7. REGIÓN SANITARIA V');
+    expect(filas[4].slice(17, 20)).toEqual(['SIN ESPECIFICAR', '11. TOTAL', '12. OBRA SOCIAL']);
+    const totales = filas[filas.length - 1];
+    expect(totales[0]).toBe('13. TOTALES');
+    expect(totales.slice(17)).toEqual([1, 5, 3, 2]);
   });
-  it('avisa en las referencias las atenciones sin género', () => {
-    expect(referenciasRmce(rmce).at(-1)).toContain('1 atención tiene género sin especificar');
+  it('explica la columna Sin especificar en las referencias', () => {
+    expect(referenciasRmce(rmce).some((l) => l.startsWith('SIN ESPECIFICAR'))).toBeTrue();
+  });
+  it('lee las filas de cada planilla una sola vez', () => {
+    expect(calcularRmce([r])).toEqual(rmce);
+    expect(calcularRmce([r, r]).totales.total).toBe(10);
   });
   it('el Excel trae las hojas del formato elegido con referencias abajo', () => {
     const solo = armarLibro(XLSX, [r], { incluirPacientes: false, formato: 'resumida' });

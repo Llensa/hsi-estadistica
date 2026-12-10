@@ -21,15 +21,16 @@ const sumaRangos = (d: DiaStats, g: Genero) => RANGOS.reduce((a, r) => a + d[g][
             <th rowspan="2" [class]="th + ' sticky left-0'">Día</th>
             <th rowspan="2" [class]="th">N</th>
             <th rowspan="2" [class]="th">R</th>
-            @for (g of grupos(); track g.clave) {
+            @for (g of grupos; track g.clave) {
               <th [attr.colspan]="rangos.length" [class]="th">{{ g.etiqueta }}</th>
             }
             <th rowspan="2" [class]="th">TOTAL M</th>
             <th rowspan="2" [class]="th">TOTAL F</th>
+            <th rowspan="2" [class]="th" title="Total sin especificar">TOTAL S/E</th>
             <th rowspan="2" [class]="th">TOTAL CONSULTAS</th>
           </tr>
           <tr>
-            @for (g of grupos(); track g.clave) {
+            @for (g of grupos; track g.clave) {
               @for (r of rangos; track r) {
                 <th [class]="th">{{ r }}</th>
               }
@@ -45,7 +46,7 @@ const sumaRangos = (d: DiaStats, g: Genero) => RANGOS.reduce((a, r) => a + d[g][
               </td>
               <td [class]="td"><span [class]="num(f.d.N)">{{ f.d.N }}</span></td>
               <td [class]="td"><span [class]="num(f.d.R)">{{ f.d.R }}</span></td>
-              @for (g of grupos(); track g.clave) {
+              @for (g of grupos; track g.clave) {
                 @for (r of rangos; track r) {
                   @let v = f.d[g.clave][r];
                   <td [class]="td"><span [class]="num(v)">{{ v }}</span></td>
@@ -53,6 +54,7 @@ const sumaRangos = (d: DiaStats, g: Genero) => RANGOS.reduce((a, r) => a + d[g][
               }
               <td [class]="tdTotal">{{ f.totalM }}</td>
               <td [class]="tdTotal">{{ f.totalF }}</td>
+              <td [class]="tdTotal">{{ f.totalSE }}</td>
               <td [class]="tdTotal">{{ f.consultas }}</td>
             </tr>
           }
@@ -70,6 +72,7 @@ const sumaRangos = (d: DiaStats, g: Genero) => RANGOS.reduce((a, r) => a + d[g][
             }
             <td [class]="tdTotal">{{ totales().totalM }}</td>
             <td [class]="tdTotal">{{ totales().totalF }}</td>
+            <td [class]="tdTotal">{{ totales().totalSE }}</td>
             <td [class]="tdTotal">{{ totales().consultas }}</td>
           </tr>
         </tfoot>
@@ -91,17 +94,15 @@ export class Planilla {
     return n === 0 ? 'text-slate-300' : 'text-slate-900';
   }
 
-  /** 'Sin especificar' solo aparece si hay pacientes sin género cis informado */
-  protected readonly grupos = computed(() => {
-    const hay = this.matriz().some((d) => sumaRangos(d, 'Sin Especificar') > 0);
-    return GRUPOS.filter((g) => g.clave !== 'Sin Especificar' || hay);
-  });
+  /** 'Sin especificar' va siempre, después de los rangos de M y F (también al imprimir) */
+  protected readonly grupos = GRUPOS;
 
   protected readonly filas = computed(() =>
     this.matriz().map((d) => ({
       d,
       totalM: sumaRangos(d, 'M'),
       totalF: sumaRangos(d, 'F'),
+      totalSE: sumaRangos(d, 'Sin Especificar'),
       consultas: d.N + d.R,
     }))
   );
@@ -114,8 +115,9 @@ export class Planilla {
       R: filas.reduce((a, f) => a + f.d.R, 0),
       totalM: filas.reduce((a, f) => a + f.totalM, 0),
       totalF: filas.reduce((a, f) => a + f.totalF, 0),
+      totalSE: filas.reduce((a, f) => a + f.totalSE, 0),
       consultas: filas.reduce((a, f) => a + f.consultas, 0),
-      porGrupo: this.grupos().map((g) => ({
+      porGrupo: this.grupos.map((g) => ({
         clave: g.clave,
         valores: RANGOS.map((r) => matriz.reduce((a, d) => a + d[g.clave][r], 0)),
       })),
