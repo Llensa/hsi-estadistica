@@ -1,4 +1,4 @@
-import { Injectable, computed, inject } from '@angular/core';
+import { Injectable, computed, inject, type Signal } from '@angular/core';
 import { procesarPacientes } from './calculos';
 import { Estado } from './estado';
 import { horasDelMes } from './horario';
@@ -71,6 +71,16 @@ export interface Volcado {
 
 export { servicioDe };
 
+/** Lo que sale de HSI para un profesional en el mes (sin lo escrito a mano) */
+interface DesdeHsi {
+  reporte: ReporteProfesional;
+  periodo: string;
+  auto: Valores[];
+  diasConAtencion: number;
+  sinSexo: number;
+  embarazoSinTrimestre: number;
+}
+
 function sumar(destino: Valores, origen: Valores): void {
   for (const [k, v] of Object.entries(origen)) destino[k] = (destino[k] ?? 0) + v;
 }
@@ -101,45 +111,76 @@ export class Formularios {
     return this.estado.reportesProfesionales().filter((r) => r.periodos.includes(p));
   });
 
-  /** Volcado de cada profesional del mes (solo los días de ese mes) */
-  readonly volcados = computed<Volcado[]>(() => {
+  /**
+   * Lo que sale de HSI para cada profesional del mes. Depende solo de los archivos y del mes:
+   * escribir horas o corregir una celda no vuelve a leer las atenciones. Antes cada tecla
+   * recalculaba las atenciones de todos los profesionales y la pantalla se trababa.
+   */
+  private readonly desdeHsi = computed<DesdeHsi[]>(() => {
     const periodo = this.registros.periodo();
     return this.reportesDelMes().map((r) => {
       const { matriz } = procesarPacientes(filasDelMes(r, periodo), r.filaEncabezado);
-      const alcance = this.registros.delMes(`volcado:${r.claveProfesional}:${servicioDe(r)}`);
-      const alcanceHorario = `horario:${r.claveProfesional}:${servicioDe(r)}`;
-      const horas = horasDelMes(
-        Array.from({ length: 7 }, (_, d) => this.registros.num(alcanceHorario, `d${d}`)),
-        periodo
-      );
-      const dias = automaticos(matriz).map((auto, i) => {
-        const v: Valores = {};
-        if (horas[i]) auto['has'] = horas[i];
-        // Lo calculado (HSI u horario) se puede corregir en la hoja: manda lo escrito
-        for (const c of COLUMNAS_VOLCADO) v[c] = this.registros.numO(alcance, `${i + 1}:${c}`, auto[c]);
-        return v;
-      });
-      const total: Valores = {};
-      dias.forEach((d) => sumar(total, d));
-      const diasConAtencion = matriz.filter((d) => d.N + d.R > 0).length;
-      const sinSexo = matriz.reduce(
-        (a, d) => a + RANGOS.reduce((b, rg) => b + d['Sin Especificar'][rg], 0),
-        0
-      );
-      const embarazoSinTrimestre = matriz.reduce((a, d) => a + (d.programas['emb?'] ?? 0), 0);
       return {
         reporte: r,
-        servicio: servicioDe(r),
-        alcance,
-        alcanceHorario,
-        dias,
-        total,
-        diasConAtencion,
-        sinSexo,
-        embarazoSinTrimestre,
+        periodo,
+        auto: automaticos(matriz),
+        diasConAtencion: matriz.filter((d) => d.N + d.R > 0).length,
+        sinSexo: matriz.reduce(
+          (a, d) => a + RANGOS.reduce((b, rg) => b + d['Sin Especificar'][rg], 0),
+          0
+        ),
+        embarazoSinTrimestre: matriz.reduce((a, d) => a + (d.programas['emb?'] ?? 0), 0),
       };
     });
   });
+
+  /**
+   * Un cálculo por profesional: al escribir en el volcado de uno, los demás no se recalculan.
+   * Se guarda por cada resultado de HSI, así al cambiar de mes o de archivos se arma de nuevo.
+   */
+  private readonly porProfesional = new WeakMap<DesdeHsi, Signal<Volcado>>();
+
+  /** Volcado de cada profesional del mes (solo los días de ese mes): HSI + horario + lo escrito a mano */
+  readonly volcados = computed<Volcado[]>(() =>
+    this.desdeHsi().map((h) => {
+      let c = this.porProfesional.get(h);
+      if (!c) {
+        c = computed(() => this.armarVolcado(h));
+        this.porProfesional.set(h, c);
+      }
+      return c();
+    })
+  );
+
+  private armarVolcado(h: DesdeHsi): Volcado {
+    const { reporte: r, periodo, auto: autoDias, diasConAtencion, sinSexo, embarazoSinTrimestre } = h;
+    const alcance = this.registros.delMes(`volcado:${r.claveProfesional}:${servicioDe(r)}`);
+    const alcanceHorario = `horario:${r.claveProfesional}:${servicioDe(r)}`;
+    const horas = horasDelMes(
+      Array.from({ length: 7 }, (_, d) => this.registros.num(alcanceHorario, `d${d}`)),
+      periodo
+    );
+    const dias = autoDias.map((base, i) => {
+      const auto: Valores = horas[i] ? { ...base, has: horas[i] } : base;
+      const v: Valores = {};
+      // Lo calculado (HSI u horario) se puede corregir en la hoja: manda lo escrito
+      for (const c of COLUMNAS_VOLCADO) v[c] = this.registros.numO(alcance, `${i + 1}:${c}`, auto[c]);
+      return v;
+    });
+    const total: Valores = {};
+    dias.forEach((d) => sumar(total, d));
+    return {
+      reporte: r,
+      servicio: servicioDe(r),
+      alcance,
+      alcanceHorario,
+      dias,
+      total,
+      diasConAtencion,
+      sinSexo,
+      embarazoSinTrimestre,
+    };
+  }
 
   /** Ecografías y radiografías del mes que trae HSI (solo conteos) */
   readonly estudios = computed(() => contarEstudios(this.reportesDelMes(), this.registros.periodo()));
