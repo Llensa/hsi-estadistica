@@ -1,9 +1,11 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { ENO_INMEDIATA, ENO_SEMANAL, GRUPOS_C2, type SeccionDorso } from '../core/c2';
+import { ENO_INMEDIATA, ENO_SEMANAL, GRUPOS_C2, campoDorso, type SeccionDorso } from '../core/c2';
+import { Campo } from './campo';
 
 /** Dorso del formulario C-2 de Mendoza, igual al impreso. Una hoja A4 horizontal. */
 @Component({
   selector: 'app-hoja-c2-dorso',
+  imports: [Campo],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'c2-hoja block' },
   styles: `
@@ -203,16 +205,28 @@ import { ENO_INMEDIATA, ENO_SEMANAL, GRUPOS_C2, type SeccionDorso } from '../cor
               </tr>
             </thead>
             <tbody>
-              @for (sec of dorso(); track sec.seccion) {
+              @for (sec of dorso(); track sec.seccion; let si = $index) {
                 <tr class="banda">
                   <th [attr.colspan]="columnas.length + 1" scope="colgroup">{{ sec.seccion }}</th>
                 </tr>
-                @for (f of sec.filas; track f.nombre) {
+                @for (f of sec.filas; track f.nombre; let fi = $index) {
+                  @let calc = calculado()?.[si]?.filas?.[fi];
                   <tr>
                     <th scope="row">{{ f.nombre }}</th>
                     <td><b>{{ f.total || '' }}</b></td>
                     @for (v of f.porGrupo; track $index) {
-                      <td>{{ v || '' }}</td>
+                      <td>
+                        @if (alcance(); as al) {
+                          <app-campo
+                            [alcance]="al"
+                            [campo]="campo(f.nombre, $index)"
+                            [auto]="calc?.porGrupo?.[$index] || null"
+                            [etiqueta]="f.nombre + ' ' + grupos[$index]"
+                          />
+                        } @else {
+                          {{ v || '' }}
+                        }
+                      </td>
                     }
                   </tr>
                 }
@@ -232,7 +246,15 @@ import { ENO_INMEDIATA, ENO_SEMANAL, GRUPOS_C2, type SeccionDorso } from '../cor
   `,
 })
 export class HojaC2Dorso {
+  /** Dorso con las correcciones a mano ya aplicadas */
   readonly dorso = input.required<SeccionDorso[]>();
+  /** Dorso calculado desde HSI (se muestra en verde mientras no se escriba otro número) */
+  readonly calculado = input<SeccionDorso[] | null>(null);
+  /** Dónde se guardan las correcciones. Sin alcance, la hoja no se puede editar. */
+  readonly alcance = input<string | null>(null);
+
+  protected readonly grupos = GRUPOS_C2;
+  protected readonly campo = campoDorso;
 
   protected readonly inmediata = ENO_INMEDIATA;
   protected readonly semanal = ENO_SEMANAL;

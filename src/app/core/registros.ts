@@ -3,7 +3,8 @@ import { Estado } from './estado';
 
 /**
  * Datos que se cargan a mano en los formularios mensuales (horas, programas, ecografía,
- * radiología, recursos humanos...). Nunca incluye datos de pacientes de HSI.
+ * radiología, recursos humanos...), los números corregidos del dorso del C-2 y el diccionario
+ * de diagnósticos del C-2 (texto de HSI -> evento). Nunca incluye datos de pacientes de HSI.
  *
  * Se guardan solos en esta PC (en la app de escritorio, en un archivo de la carpeta de
  * datos del programa) y además se puede bajar o cargar un respaldo.
@@ -135,6 +136,11 @@ export class Registros {
   /** Alcance del mes actual para un formulario */
   delMes(formulario: string): string {
     return `${formulario}|${this.periodo()}`;
+  }
+
+  /** Todo lo cargado en un alcance (campo -> valor) */
+  todo(alcance: string): Record<string, string> {
+    return this.datos()[alcance] ?? {};
   }
 
   get(alcance: string, campo: string): string {

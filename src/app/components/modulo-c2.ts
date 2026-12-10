@@ -5,17 +5,22 @@ import {
   calcularDorso,
   calcularFrente,
   claveSemana,
+  corregirDorso,
+  corregirFrente,
   etiquetaSemana,
   hojasFrente,
   nombreArchivoC2,
+  revisarDiagnosticos,
   semanasDisponibles,
   type DatosC2,
 } from '../core/c2';
 import { Confirmacion } from '../core/confirmacion';
 import { Estado } from '../core/estado';
+import { Registros } from '../core/registros';
 import { BotonImprimir } from './boton-imprimir';
 import { HojaC2Dorso } from './hoja-c2-dorso';
 import { FILAS_POR_HOJA, HojaC2Frente } from './hoja-c2-frente';
+import { ALCANCE_DICCIONARIO_C2, RevisionC2 } from './revision-c2';
 
 type Cara = 'frente' | 'dorso' | 'ambas';
 
@@ -35,7 +40,7 @@ const PRINCIPAL =
 /** Informe Epidemiológico Semanal C-2: frente (casos con nombre) y dorso (conteo por edad) */
 @Component({
   selector: 'app-modulo-c2',
-  imports: [BotonImprimir, HojaC2Frente, HojaC2Dorso],
+  imports: [BotonImprimir, HojaC2Frente, HojaC2Dorso, RevisionC2],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block space-y-6' },
   template: `
@@ -111,6 +116,17 @@ const PRINCIPAL =
       @if (error()) {
         <p role="alert" class="no-print text-sm text-red-700">{{ error() }}</p>
       }
+      @let aRevisar = cantidadARevisar();
+      @if (aRevisar) {
+        <p role="status" class="no-print rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          Hay {{ aRevisar }} {{ aRevisar === 1 ? 'diagnóstico' : 'diagnósticos' }} que la app no pudo clasificar
+          con seguridad y no se contaron. Revisalos en "Diagnósticos de la semana", abajo.
+        </p>
+      }
+      <p class="no-print text-sm text-slate-600">
+        Los datos en verde salen de HSI. Podés corregir cualquier casillero: en el dorso lo escrito se
+        guarda; en el frente no se guarda porque tiene datos de pacientes. Borrar lo escrito vuelve al cálculo.
+      </p>
       @if (cara() !== 'dorso' && frente().length === 0) {
         <p class="no-print text-sm text-slate-600">Esta semana no hay casos para el frente.</p>
       }
@@ -129,43 +145,22 @@ const PRINCIPAL =
           }
         }
         @if (cara() !== 'frente') {
-          <app-hoja-c2-dorso class="shadow-sm ring-1 ring-slate-200" [dorso]="dorso()" />
+          <app-hoja-c2-dorso
+            class="shadow-sm ring-1 ring-slate-200"
+            [dorso]="dorso()"
+            [calculado]="dorsoCalculado()"
+            [alcance]="alcanceDorso()"
+          />
         }
       </div>
 
-      @if (cara() !== 'frente') {
-        <!-- Sin <details>: Chromium agrega una hoja en blanco al imprimir aunque esté oculto -->
-        <div class="no-print rounded-xl border border-slate-200 bg-white p-4 text-sm">
-          <button
-            type="button"
-            (click)="verDiagnosticos.set(!verDiagnosticos())"
-            [attr.aria-expanded]="verDiagnosticos()"
-            class="font-semibold text-slate-900 hover:text-teal-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
-          >
-            {{ verDiagnosticos() ? '▾' : '▸' }} Qué diagnósticos de HSI se contaron en el dorso
-          </button>
-          @if (verDiagnosticos()) {
-          <p class="mt-2 text-slate-600">
-            La patología sale de las palabras de 'Problemas de salud'. Revisá que cada diagnóstico esté
-            en la fila correcta. Cada paciente cuenta una vez por patología en la semana.
-          </p>
-          <ul class="mt-2 space-y-1">
-            @for (sec of dorso(); track sec.seccion) {
-              @for (f of sec.filas; track f.nombre) {
-                @if (f.diagnosticos.length) {
-                  <li><b>{{ f.nombre }}:</b> {{ f.diagnosticos.join(' · ') }}</li>
-                }
-              }
-            }
-          </ul>
-          }
-        </div>
-      }
+      <app-revision-c2 [diagnosticos]="revision()" />
     }
   `,
 })
 export class ModuloC2 {
   protected readonly estado = inject(Estado);
+  private readonly registros = inject(Registros);
   private readonly confirmacion = inject(Confirmacion);
 
   protected readonly campo = CAMPO;
@@ -185,7 +180,6 @@ export class ModuloC2 {
   ];
 
   protected readonly ocupado = signal<'' | 'pdf' | 'excel'>('');
-  protected readonly verDiagnosticos = signal(false);
   protected readonly error = signal('');
 
   private readonly atenciones = computed(() => atencionesC2(this.estado.reportesProfesionales()));
@@ -211,8 +205,23 @@ export class ModuloC2 {
     this.atenciones().filter((a) => a.semana === this.claveElegida())
   );
 
-  protected readonly dorso = computed(() => calcularDorso(this.deLaSemana()));
-  protected readonly frente = computed(() => calcularFrente(this.deLaSemana()));
+  /** Tu diccionario de diagnósticos (texto de HSI -> evento) */
+  private readonly diccionario = computed(() => this.registros.todo(ALCANCE_DICCIONARIO_C2));
+
+  /** Las correcciones del dorso se guardan por semana */
+  protected readonly alcanceDorso = computed(() => `c2-dorso|${this.claveElegida()}`);
+
+  protected readonly dorsoCalculado = computed(() => calcularDorso(this.deLaSemana(), this.diccionario()));
+  protected readonly dorso = computed(() =>
+    corregirDorso(this.dorsoCalculado(), this.registros.todo(this.alcanceDorso()))
+  );
+  protected readonly frente = computed(() =>
+    corregirFrente(calcularFrente(this.deLaSemana(), this.diccionario()), this.estado.correccionesFrente())
+  );
+  protected readonly revision = computed(() => revisarDiagnosticos(this.deLaSemana(), this.diccionario()));
+  protected readonly cantidadARevisar = computed(
+    () => this.revision().filter((d) => d.estado === 'revisar').length
+  );
   protected readonly hojas = computed(() => hojasFrente(this.frente(), FILAS_POR_HOJA));
 
   /** El establecimiento y el departamento salen de HSI si no se escribió otro */
