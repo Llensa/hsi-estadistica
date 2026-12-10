@@ -1,9 +1,9 @@
 # Estadísticas médicas (HSI)
 
-Aplicación de escritorio para armar la planilla diaria de consultas por profesional, el
-consolidado del centro de salud y los Anexos II de recupero financiero, a partir de los Excel
-exportados de HSI. Todo se procesa en la PC: la app no se conecta a internet ni guarda los
-datos cargados.
+Aplicación de escritorio para armar los reportes mensuales del centro de salud (Resumen estadístico
+mensual, Volcado de consultas, Carga en el sistema, Obras sociales, Ecografía, Radiología, Recursos
+humanos) y el C-2 semanal, a partir de los Excel exportados de HSI. Todo se procesa en la PC: la app no se conecta a internet ni guarda los
+datos de pacientes cargados. Lo único que guarda es lo que se escribe a mano en los formularios mensuales.
 
 Hecha con Angular 20, Tailwind CSS 4, SheetJS y Electron.
 
@@ -78,22 +78,46 @@ o abrí "Símbolo del sistema" (cmd) en lugar de PowerShell.
 
 ## Cómo se usa
 
-- **Ver General**: planilla consolidada de todos los profesionales y lista de archivos cargados.
-- **Profesional**: planilla de cada uno y los avisos de calidad de datos de su archivo.
-- **Formato**: arriba de cada planilla se elige **Planilla diaria** (31 días), **Resumen mensual**
-  (formulario 2.1, Resumen Mensual de Consultorio Externo) o **Ambas**. El formato elegido es el que
-  se ve, se imprime y se exporta. En el resumen mensual, localidad, dependencia, región sanitaria y
-  hoja N° se completan a mano porque no vienen en HSI (no se guardan al cerrar).
-- **Buscar**: la barra lateral filtra por profesional o especialidad. Enter abre el primero.
-- **Imprimir**: hoja A4 horizontal, sin menú ni botones, con bordes negros.
-- **Imprimir todo el mes**: el consolidado y una hoja por profesional, de una sola vez.
-- **Exportar a Excel**: un solo archivo con resumen, consolidado, una hoja por profesional y
-  obras sociales, en el formato elegido. Debajo de cada hoja hay **Referencias** que explican cada
-  apartado. Se puede agregar una hoja con todas las atenciones: incluye nombres, DNI y
-  diagnósticos, así que ese archivo queda bajo tu responsabilidad.
-- **Anexo II (Recupero)**: un comprobante por cada atención con obra social o prepaga,
-  uno por hoja (A4 vertical). Se puede filtrar por profesional, obra social y mes. Muestra los
-  Anexos incompletos y los totales por obra social.
+Se carga el **Detalle Nominal de Consultorios Externos** de HSI (o los reportes por profesional) y se
+elige el mes arriba de cada reporte. Establecimiento y departamento salen de HSI y se pueden corregir.
+Todo lo que sale de HSI (o del horario) se ve **en verde** y se puede corregir escribiendo encima; si se
+borra lo escrito, vuelve el valor calculado.
+
+- **Resumen estadístico mensual**: una fila por servicio con la suma de sus volcados y TOTAL GENERAL.
+  Incluye la columna **Sin especificar** (sexo no informado en HSI): Masculino + Femenino + Sin
+  especificar = TOTAL. Si hay más de 22 servicios sigue en otra hoja.
+- **Volcado de consultas**: "Resumen/Volcado de Consultas Ambulatorias" por profesional y servicio,
+  31 días. Tocar un profesional en la barra lateral abre su volcado.
+  - **Carga horaria**: se marcan los días que atiende (L M X J V S D) con sus horas, o se escribe
+    "Horas por día" y **Aplicar**. La columna de horas asistenciales se llena sola y muestra el total del
+    mes; feriados y cambios se corrigen en la hoja. El horario queda guardado para los meses siguientes.
+  - **Programas** que se reconocen en HSI: control de crecimiento (por edad), desnutrición, lactancia,
+    control de embarazo (solo si HSI dice el trimestre o las semanas; si no, se avisa), puérpera ulterior
+    y anticoncepción (nueva = ingreso, repetida = en programa).
+  - **Quitar a este profesional** (con confirmación) y los avisos de calidad de datos de su archivo.
+- **Carga en el sistema**: los 30 campos del "Resumen mensual de Consultorio Externo" por servicio,
+  numerados igual que el sistema; tocar un valor lo copia.
+- **Obras sociales**: atenciones y pacientes del mes con obra social o prepaga, **Programa Sumar
+  (aparte, porque no es obra social)** y sin cobertura. Gráficos de cobertura, de las obras sociales con
+  más atenciones y de cobertura por servicio, y la tabla completa con las atenciones sin n° de afiliado.
+- **Ecografía** (Diagnóstico y Tratamiento, servicio 18) y **Radiología**: los estudios que HSI registra
+  en los servicios de imágenes se ubican solos en su renglón (por ejemplo "ecografía abdominal" va a
+  18.01.12); lo que no tiene renglón va a los renglones libres. Si HSI no dice qué estudio se hizo,
+  se avisa cuántas atenciones hay que cargar a mano. Placas, equipos y recursos humanos son a mano.
+- **Recursos humanos**: distribución horaria diaria por persona y actividad, una planilla por servicio.
+  **Traer profesionales de HSI** arma una planilla por servicio con los profesionales del mes.
+- **C-2 Epidemiológico (semanal)**: Informe Epidemiológico Semanal C-2 de la semana elegida (de domingo
+  a sábado). El **frente** lista con nombre los eventos de notificación obligatoria y los casos
+  especiales (sífilis, VIH, hepatitis, neumonía, bronquiolitis, mordeduras de animales, intento de
+  suicidio / autoeliminación, botulismo, SUH, triquinosis, rubéola, sarampión, entre otros), 20 por
+  hoja. El **dorso** cuenta los casos por patología y grupo de edad. Debajo hay una lista de qué
+  diagnósticos de HSI se contaron en cada fila: revisala antes de presentar. **Descargar C-2 (PDF)**
+  guarda el formulario de Epidemiología de Mendoza tal cual el impreso. El Excel puede llevar solo el
+  dorso (conteos) o frente y dorso (con datos de pacientes, bajo tu responsabilidad).
+- Lo escrito a mano **se guarda solo en esta PC** (en la carpeta de datos del programa) y aparece al
+  volver a abrir la app. Nunca se guardan datos de pacientes de HSI. **Guardar** baja un respaldo
+  `.json` y **Cargar** lo recupera (por ejemplo en otra PC). Conviene guardar un respaldo al terminar
+  cada mes.
 
 En el diálogo de impresión desactivá "Encabezados y pies de página".
 
@@ -102,21 +126,26 @@ En el diálogo de impresión desactivá "Encabezados y pies de página".
 - **Encabezado**: se busca la fila que tiene "Fecha de atención" (normalmente la fila 4).
 - **Día**: sale de "Fecha de atención". **Edad**: diferencia entre atención y nacimiento.
 - **Rangos**: -1, 1, 2 a 4, 5 a 9, 10 a 14, 15 a 19, 20 a 49, 50 a 64, 65 y más.
-- **Género**: "Varón cis" = M, "Mujer cis" = F. Cualquier otro valor o vacío va a
-  "Sin Especificar" y aparece en los avisos.
-- **N / R**: la primera atención de cada DNI en el archivo es N; las siguientes, R.
-  Se cuenta por archivo (por profesional).
+- **Género**: "Varón cis" = M, "Mujer cis" = F. Si es otro valor o está vacío y HSI trae la
+  columna "Sexo", se usa esa. Si tampoco hay sexo, va a "Sin Especificar" y aparece en los avisos.
+- **N / R**: la primera atención de cada DNI del profesional en el mes es N; las siguientes, R.
 - **TOTAL CONSULTAS** = N + R. La fila **T** suma cada columna.
 - **Filas descartadas**: sin fecha válida, nacimiento posterior a la atención o edad mayor
   a 120. Se listan con número de fila en los avisos.
 - **Varios profesionales en un archivo**: se separa en una planilla por profesional.
   Las filas sin profesional van a "Sin profesional informado" con un aviso.
 - **Mismo profesional en dos archivos del mismo mes**: aparece un aviso, porque sus
-  atenciones se sumarían dos veces en el consolidado.
+  atenciones se sumarían dos veces en el resumen.
 - **Quitar**: siempre pide confirmación. Si el archivo tenía varios profesionales, se puede
   quitar uno solo o el archivo completo.
-- **Anexo II**: entra toda fila con obra social informada. No entran vacíos ni valores como
-  "Sin obra social", "Ninguna" o "-" (lista en `src/app/core/anexo.ts`).
+- **C-2**: la patología se detecta por las palabras de "Problemas de Salud / Diagnóstico" (reglas en
+  `src/app/core/c2.ts`). Si la celda trae varios problemas separados por coma, cada uno se clasifica
+  por separado. Cada paciente cuenta una vez por patología en la semana. "Ideación suicida" no cuenta
+  como intento de suicidio. "Bronquitis" sola no entra en ninguna fila del dorso. Domicilio,
+  distrito y departamento salen de HSI si el Excel trae esas columnas (en el Detalle Nominal, el departamento sale
+  de "Municipio").
+- **Obras sociales**: "Programa Sumar" (o "Plan Nacer") se cuenta aparte. Vacíos y valores como
+  "Sin obra social", "Ninguna" o "-" son sin cobertura (lista en `src/app/core/obras-sociales.ts`).
 
 ## Si algo falla
 
@@ -133,18 +162,24 @@ En el diálogo de impresión desactivá "Encabezados y pies de página".
 - `src/app/core/`: lógica sin interfaz
   - `columnas.ts`: nombres de columnas aceptados
   - `parse-reporte.ts`: lectura del Excel
-  - `calculos.ts`: fechas, edad, rangos, N/R, matriz de 31 días y consolidado
-  - `anexo.ts`: pacientes con obra social
+  - `calculos.ts`: fechas, edad, rangos, N/R y matriz de 31 días
+  - `periodo.ts`: filas de un mes y servicio
+  - `programas.ts`: programas reconocidos en los textos de HSI
+  - `horario.ts`: carga horaria semanal
+  - `imagenes.ts`: ecografías y radiografías
+  - `obras-sociales.ts`: cobertura (obra social, Programa Sumar, sin cobertura)
   - `avisos.ts`: avisos de calidad de datos
   - `busqueda.ts`: filtro de profesionales
-  - `resumen.ts`: control de Anexos y totales por obra social
-  - `exportar.ts`: Excel con todo lo cargado
-  - `rmce.ts`: Resumen Mensual de Consultorio Externo (versión corta)
+  - `c2.ts`: C-2 semanal (frente y dorso)
   - `lector.ts`, `lector.worker.ts`: lectura de Excel en segundo plano
   - `estado.ts`: estado global (signals)
   - `confirmacion.ts`, `quitar.ts`: confirmación antes de quitar
-- `src/app/components/`: sidebar, dropzone, planilla, avisos, lista, módulo y hoja del Anexo II
+- `src/app/components/`: barra lateral, carga de archivos, un `modulo-*` por reporte y las hojas a
+  tamaño real (`hoja-*`)
 - `electron/main.cjs`: app de escritorio, bloqueo de internet y sesión solo en memoria
+- `electron/preload.cjs`: único puente con la página: guardar el C-2 en PDF y leer/guardar los
+  formularios mensuales
+- `src/app/core/registros.ts`, `formularios.ts`, `prestaciones.ts`: formularios mensuales
 - `src/styles.css`: Tailwind (`@import "tailwindcss"`) y estilos de impresión
 - `postcss.config.json`: conecta Tailwind 4 con Angular
 - `ejemplos/`: archivos de prueba con datos inventados

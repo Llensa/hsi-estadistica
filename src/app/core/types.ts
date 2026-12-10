@@ -25,6 +25,10 @@ export interface DiaStats {
   M: ConteoRangos;
   F: ConteoRangos;
   'Sin Especificar': ConteoRangos;
+  /** Consultas nuevas de niños: [menores de 1 año, 1 a 4, 5 a 14] */
+  nuevosNinos: [number, number, number];
+  /** Programas reconocidos en los textos de HSI (ids de programas.ts), por cantidad */
+  programas: Record<string, number>;
 }
 
 /** 31 posiciones: índice 0 = día 1 */
@@ -60,6 +64,8 @@ export interface ReporteProfesional extends ResultadoCalculo {
   /** Nombre del profesional normalizado, para detectar duplicados */
   claveProfesional: string;
   establecimiento: string;
+  /** Departamento o municipio de HSI, si el archivo lo trae */
+  departamento?: string;
   especialidad: string;
   profesional: string;
   /** Fila del Excel donde se encontró el encabezado (1 = primera) */
@@ -73,22 +79,12 @@ export interface ReporteProfesional extends ResultadoCalculo {
 
 /** Vista activa del panel principal */
 export type Vista =
-  | { tipo: 'general' }
-  | { tipo: 'profesional'; id: string }
-  | { tipo: 'anexo' };
+  | { tipo: 'volcado'; id?: string }
+  | { tipo: 'obras' }
+  | { tipo: 'c2' }
+  | { tipo: 'resumen' }
+  | { tipo: 'carga' }
+  | { tipo: 'ecografia' }
+  | { tipo: 'radiologia' }
+  | { tipo: 'rrhh' };
 
-/** Paciente con obra social/prepaga, listo para el Anexo II */
-export interface PacienteAnexo {
-  id: string;
-  reporteId: string;
-  establecimiento: string;
-  especialidad: string;
-  profesional: string;
-  apellidos: string;
-  nombres: string;
-  documento: string;
-  fechaAtencion: string; // dd/mm/aaaa
-  problemaSalud: string;
-  obraSocial: string;
-  afiliado: string;
-}

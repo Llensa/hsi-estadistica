@@ -178,7 +178,7 @@ export class Dropzone {
         const otros = duplicados.get(r.id);
         if (otros) {
           advs.push(
-            `${r.profesional} ya estaba cargado desde ${otros.join(', ')} con el mismo mes. Si es el mismo período, sus atenciones se suman dos veces en el consolidado.`
+            `${r.profesional} ya estaba cargado desde ${otros.join(', ')} con el mismo mes. Si es el mismo período, sus atenciones se suman dos veces en los formularios.`
           );
         }
       }

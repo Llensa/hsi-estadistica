@@ -1,6 +1,6 @@
+import { programasDeAtencion } from './programas';
 import { esVacio, indexarFila, normClave, numeroDeFila, texto, valor } from './columnas';
 import {
-  GENEROS,
   RANGOS,
   type ConteoRangos,
   type Fila,
@@ -8,7 +8,6 @@ import {
   type Genero,
   type MatrizMensual,
   type Rango,
-  type ReporteProfesional,
   type ResultadoCalculo,
 } from './types';
 
@@ -110,11 +109,18 @@ export function rangoEdad(edad: number): Rango {
   return '65 y más';
 }
 
-/** 'Varón cis' -> M, 'Mujer cis' -> F, cualquier otro valor o vacío -> 'Sin Especificar' */
-export function normalizarGenero(v: unknown): Genero {
+/**
+ * 'Varón cis' -> M, 'Mujer cis' -> F.
+ * Si el género es otro valor o está vacío, usa la columna 'Sexo' (si HSI la trae).
+ * Si tampoco hay sexo, 'Sin Especificar'.
+ */
+export function normalizarGenero(v: unknown, sexo?: unknown): Genero {
   const s = normClave(texto(v));
   if (s === 'varon cis') return 'M';
   if (s === 'mujer cis') return 'F';
+  const x = normClave(texto(sexo));
+  if (['m', 'masculino', 'varon', 'hombre'].includes(x)) return 'M';
+  if (['f', 'femenino', 'mujer'].includes(x)) return 'F';
   return 'Sin Especificar';
 }
 
@@ -136,6 +142,8 @@ export const crearMatriz = (): MatrizMensual =>
     M: conteoVacio(),
     F: conteoVacio(),
     'Sin Especificar': conteoVacio(),
+    nuevosNinos: [0, 0, 0],
+    programas: {},
   }));
 
 const claveFecha = (f: YMD) => f.y * 10_000 + f.m * 100 + f.d;
@@ -163,6 +171,7 @@ interface Atencion {
   edad: number;
   genero: Genero;
   dni: string;
+  textos: string[];
 }
 
 /**
@@ -190,14 +199,21 @@ export function procesarPacientes(filas: Fila[], filaEncabezado = 4): ResultadoC
     const { at, edad } = fechas;
 
     const rawGenero = valor(celdas, 'genero');
-    const genero = normalizarGenero(rawGenero);
+    const genero = normalizarGenero(rawGenero, valor(celdas, 'sexo'));
     if (genero === 'Sin Especificar') {
       const clave = texto(rawGenero);
       generosSinEspecificar[clave] = (generosSinEspecificar[clave] ?? 0) + 1;
     }
 
     periodos.add(`${at.y}-${String(at.m).padStart(2, '0')}`);
-    atenciones.push({ orden: i, at, edad, genero, dni: normalizarDni(valor(celdas, 'documento')) });
+    atenciones.push({
+      orden: i,
+      at,
+      edad,
+      genero,
+      dni: normalizarDni(valor(celdas, 'documento')),
+      textos: (['motivo', 'problema', 'procedimientos', 'practicas'] as const).map((c) => texto(valor(celdas, c))),
+    });
   });
 
   // Orden cronológico (estable) para que el 'Nuevo' caiga en la primera atención del paciente
@@ -206,16 +222,25 @@ export function procesarPacientes(filas: Fila[], filaEncabezado = 4): ResultadoC
   const vistos = new Set<string>();
   for (const a of atenciones) {
     const dia = matriz[a.at.d - 1];
+    let nueva = false;
     if (!a.dni) {
-      dia.N++;
+      nueva = true;
       sinDocumento++;
-    } else if (vistos.has(a.dni)) {
-      dia.R++;
-    } else {
+    } else if (!vistos.has(a.dni)) {
       vistos.add(a.dni);
+      nueva = true;
+    }
+    if (nueva) {
       dia.N++;
+      // Consultas nuevas de niños (formularios de volcado y resumen mensual)
+      if (a.edad < 1) dia.nuevosNinos[0]++;
+      else if (a.edad <= 4) dia.nuevosNinos[1]++;
+      else if (a.edad <= 14) dia.nuevosNinos[2]++;
+    } else {
+      dia.R++;
     }
     dia[a.genero][rangoEdad(a.edad)]++;
+    for (const p of programasDeAtencion(a.textos, a.edad, nueva)) dia.programas[p] = (dia.programas[p] ?? 0) + 1;
   }
 
   return {
@@ -226,23 +251,4 @@ export function procesarPacientes(filas: Fila[], filaEncabezado = 4): ResultadoC
     generosSinEspecificar,
     periodos: [...periodos].sort(),
   };
-}
-
-/** Atajo: solo la matriz de 31 días */
-export const calcularMatriz = (filas: Fila[]): MatrizMensual => procesarPacientes(filas).matriz;
-
-/** Suma celda por celda y día por día las matrices de todos los profesionales */
-export function calcularConsolidado(reportesProfesionales: ReporteProfesional[]): MatrizMensual {
-  const total = crearMatriz();
-  for (const reporte of reportesProfesionales) {
-    reporte.matriz.forEach((dia, i) => {
-      const t = total[i];
-      t.N += dia.N;
-      t.R += dia.R;
-      for (const g of GENEROS) {
-        for (const rango of RANGOS) t[g][rango] += dia[g][rango];
-      }
-    });
-  }
-  return total;
 }

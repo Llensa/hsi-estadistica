@@ -1,7 +1,8 @@
 // Proceso principal de la app de escritorio.
 // Reglas de confidencialidad: la app no se conecta a internet y su sesión vive
 // solo en memoria, así que la app no guarda en disco nada de lo cargado.
-const { app, BrowserWindow, Menu, dialog, net, protocol, session } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, session } = require('electron');
+const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
@@ -54,20 +55,68 @@ async function bloquearInternet(sesion) {
   });
   sesion.setPermissionRequestHandler((_contenido, _permiso, responder) => responder(false));
   sesion.setPermissionCheckHandler(() => false);
-  // Solo se guarda lo que genera la app (el Excel), y Windows pregunta dónde
+  // Solo se guarda lo que genera la app (el Excel o el respaldo de formularios), y Windows pregunta dónde
+  const TIPOS = {
+    xlsx: { title: 'Guardar Excel', filters: [{ name: 'Excel', extensions: ['xlsx'] }] },
+    json: { title: 'Guardar respaldo', filters: [{ name: 'Respaldo de formularios', extensions: ['json'] }] },
+  };
   sesion.on('will-download', (evento, item) => {
-    if (!item.getURL().startsWith('blob:') || !item.getFilename().endsWith('.xlsx')) {
+    const tipo = TIPOS[path.extname(item.getFilename()).slice(1).toLowerCase()];
+    if (!item.getURL().startsWith('blob:') || !tipo) {
       evento.preventDefault();
       return;
     }
-    item.setSaveDialogOptions({
-      title: 'Guardar Excel',
-      filters: [{ name: 'Excel', extensions: ['xlsx'] }],
-    });
+    item.setSaveDialogOptions(tipo);
   });
 }
 
 let ventana = null;
+
+// La página pide guardar en PDF lo que muestra (el C-2). Solo se escribe donde el usuario elige.
+ipcMain.handle('guardar-pdf', async (evento, nombre) => {
+  if (!ventana || evento.sender !== ventana.webContents) return false;
+  const sugerido = /^[\w.-]{1,80}\.pdf$/.test(nombre) ? nombre : 'c2.pdf';
+  const { canceled, filePath } = await dialog.showSaveDialog(ventana, {
+    title: 'Guardar PDF',
+    defaultPath: sugerido,
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  if (canceled || !filePath) return false;
+  const pdf = await evento.sender.printToPDF({ preferCSSPageSize: true, printBackground: true });
+  await fs.writeFile(filePath, pdf);
+  return true;
+});
+
+// Lo escrito a mano en los formularios mensuales (horas, programas, personal).
+// Es lo único que la app guarda sola; los datos de pacientes de HSI nunca se guardan.
+const archivoFormularios = () => path.join(app.getPath('userData'), 'formularios.json');
+const MAX_FORMULARIOS = 5_000_000;
+
+ipcMain.handle('leer-formularios', async (evento) => {
+  if (!ventana || evento.sender !== ventana.webContents) return null;
+  try {
+    const texto = await fs.readFile(archivoFormularios(), 'utf8');
+    return texto.length <= MAX_FORMULARIOS ? texto : null;
+  } catch {
+    return null;
+  }
+});
+
+ipcMain.handle('guardar-formularios', async (evento, texto) => {
+  if (!ventana || evento.sender !== ventana.webContents) return false;
+  if (typeof texto !== 'string' || texto.length > MAX_FORMULARIOS) return false;
+  try {
+    JSON.parse(texto);
+    const destino = archivoFormularios();
+    await fs.mkdir(path.dirname(destino), { recursive: true });
+    // Se escribe aparte y se reemplaza, para no dejar el archivo a medias si se corta la luz
+    await fs.writeFile(destino + '.tmp', texto, 'utf8');
+    await fs.rename(destino + '.tmp', destino);
+    return true;
+  } catch {
+    return false;
+  }
+});
 
 async function crearVentana() {
   const sesion = session.fromPartition(PARTICION);
@@ -81,6 +130,7 @@ async function crearVentana() {
     autoHideMenuBar: true,
     webPreferences: {
       session: sesion,
+      preload: path.join(__dirname, 'preload.cjs'),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,

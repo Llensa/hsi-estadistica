@@ -1,8 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { extraerPacientesConObraSocial } from './anexo';
-import { calcularConsolidado } from './calculos';
 import { SIN_PROFESIONAL } from './parse-reporte';
-import { DATOS_RMCE_VACIOS, type DatosRmce } from './rmce';
+import { DATOS_C2_VACIOS, type DatosC2 } from './c2';
 import type { ReporteProfesional, Vista } from './types';
 
 export interface ResultadoAgregar {
@@ -11,9 +9,6 @@ export interface ResultadoAgregar {
   /** Planillas que ya estaban cargadas y no se agregaron */
   repetidos: ReporteProfesional[];
 }
-
-/** completa = planilla diaria; resumida = Resumen Mensual de Consultorio Externo */
-export type Formato = 'completa' | 'resumida' | 'ambas';
 
 export interface AvisosCarga {
   mensajes: string[];
@@ -34,24 +29,14 @@ const claveCarga = (r: ReporteProfesional) =>
 @Injectable({ providedIn: 'root' })
 export class Estado {
   readonly reportesProfesionales = signal<ReporteProfesional[]>([]);
-  readonly vista = signal<Vista>({ tipo: 'general' });
+  readonly vista = signal<Vista>({ tipo: 'resumen' });
 
   /** Resultado de la última carga. Vive acá porque la dropzone cambia al cargar el primer archivo. */
   readonly avisosCarga = signal<AvisosCarga>(SIN_AVISOS);
 
-  /** Qué se ve, se imprime y se exporta */
-  readonly formato = signal<Formato>('completa');
-
-  /** Campos del resumen mensual que no vienen en HSI. Solo en memoria. */
-  readonly datosRmce = signal<DatosRmce>(DATOS_RMCE_VACIOS);
-
-  /** Matriz de 31 días con la suma de todos los profesionales */
-  readonly reporteConsolidado = computed(() => calcularConsolidado(this.reportesProfesionales()));
-
-  /** Pacientes con 'Obra social/Prepaga' informada */
-  readonly pacientesAnexo = computed(() =>
-    extraerPacientesConObraSocial(this.reportesProfesionales())
-  );
+  /** Encabezado del C-2 que no viene en HSI y semana elegida ('AAAA-SS'). Solo en memoria. */
+  readonly datosC2 = signal<DatosC2>(DATOS_C2_VACIOS);
+  readonly semanaC2 = signal('');
 
   /** Meses presentes en todos los archivos ('AAAA-MM') */
   readonly periodos = computed(() =>
@@ -67,9 +52,18 @@ export class Estado {
     ),
   ]);
 
+  /** Departamentos (municipios) distintos de los archivos cargados */
+  readonly departamentos = computed(() => [
+    ...new Set(
+      this.reportesProfesionales()
+        .map((r) => r.departamento ?? '')
+        .filter(Boolean)
+    ),
+  ]);
+
   /**
    * Profesionales cargados desde más de un archivo con algún mes en común.
-   * Sus atenciones podrían estar sumándose dos veces en el consolidado.
+   * Sus atenciones podrían estar sumándose dos veces en los formularios.
    * Clave: id de la planilla. Valor: los otros archivos donde aparece.
    */
   readonly duplicados = computed(() => {
@@ -94,13 +88,6 @@ export class Estado {
       }
     }
     return resultado;
-  });
-
-  readonly profesionalActual = computed(() => {
-    const v = this.vista();
-    return v.tipo === 'profesional'
-      ? this.reportesProfesionales().find((r) => r.id === v.id)
-      : undefined;
   });
 
   /** Agrega planillas nuevas. No vuelve a agregar la misma planilla del mismo archivo. */
@@ -137,7 +124,7 @@ export class Estado {
   limpiar(): void {
     this.reportesProfesionales.set([]);
     this.avisosCarga.set(SIN_AVISOS);
-    this.vista.set({ tipo: 'general' });
+    this.vista.set({ tipo: 'resumen' });
   }
 
   setVista(vista: Vista): void {
@@ -148,8 +135,8 @@ export class Estado {
     this.reportesProfesionales.update((lista) => lista.filter((r) => !condicion(r)));
     this.avisosCarga.set(SIN_AVISOS);
     const v = this.vista();
-    if (v.tipo === 'profesional' && !this.reportesProfesionales().some((r) => r.id === v.id)) {
-      this.vista.set({ tipo: 'general' });
+    if (v.tipo === 'volcado' && v.id && !this.reportesProfesionales().some((r) => r.id === v.id)) {
+      this.vista.set({ tipo: 'volcado' });
     }
   }
 }
