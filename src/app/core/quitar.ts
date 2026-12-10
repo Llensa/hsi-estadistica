@@ -13,13 +13,7 @@ export class QuitarReportes {
 
   async quitar(r: ReporteProfesional): Promise<void> {
     const hermanos = this.estado.delMismoArchivo(r.archivoId);
-    const anexos = this.estado.pacientesAnexo().filter((p) => p.reporteId === r.id).length;
-
-    const partes = [
-      `Se quita su planilla (${plural(r.totalAtenciones, 'atención', 'atenciones')}) del consolidado`,
-    ];
-    if (anexos) partes.push(`y ${plural(anexos, 'Anexo II', 'Anexos II')}`);
-    const mensaje = `${partes.join(' ')}. Para recuperarla hay que volver a cargar ${r.nombreArchivo}.`;
+    const mensaje = `Se quitan sus ${plural(r.totalAtenciones, 'atención', 'atenciones')} de todos los formularios. Lo que escribiste a mano queda guardado. Para recuperarla hay que volver a cargar ${r.nombreArchivo}.`;
 
     const opciones: OpcionConfirmar[] =
       hermanos.length > 1
@@ -48,7 +42,7 @@ export class QuitarReportes {
     const archivos = new Set(reportes.map((r) => r.archivoId)).size;
     const eleccion = await this.confirmacion.pedir({
       titulo: '¿Quitar todos los archivos?',
-      mensaje: `Se quitan ${plural(archivos, 'archivo', 'archivos')} (${plural(reportes.length, 'planilla', 'planillas')}), el consolidado y los Anexos II. Para recuperarlos hay que volver a cargarlos.`,
+      mensaje: `Se quitan ${plural(archivos, 'archivo', 'archivos')} (${plural(reportes.length, 'planilla', 'planillas')}), y sus atenciones de todos los formularios. Para recuperarlos hay que volver a cargarlos.`,
       opciones: [{ id: 'todos', etiqueta: 'Quitar todos', peligro: true }],
     });
     if (eleccion === 'todos') this.estado.limpiar();

@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { avisosDeReporte } from '../core/avisos';
 import { filtrarProfesionales } from '../core/busqueda';
 import { Estado } from '../core/estado';
-import type { ReporteProfesional } from '../core/types';
+import type { ReporteProfesional, Vista } from '../core/types';
+
+type FormularioTipo = Vista['tipo'];
 import { Dropzone } from './dropzone';
 
 const BASE =
@@ -22,34 +24,20 @@ const INACTIVO = 'text-slate-700 hover:bg-slate-100';
       <h1 class="px-3 text-lg font-semibold text-slate-900">Estadísticas médicas</h1>
 
       <nav aria-label="Vistas" class="flex-1 space-y-4">
-        <div class="space-y-1">
-          <button
-            type="button"
-            (click)="verGeneral()"
-            [attr.aria-current]="esGeneral() ? 'page' : null"
-            [class]="clase(esGeneral(), 'font-medium')"
-          >
-            Ver General
-          </button>
-
-          <button
-            type="button"
-            (click)="verAnexo()"
-            [attr.aria-current]="esAnexo() ? 'page' : null"
-            [class]="clase(esAnexo(), 'flex items-center justify-between font-medium')"
-          >
-            <span>Anexo II (Recupero)</span>
-            @if (estado.pacientesAnexo().length > 0) {
-              <span
-                [class]="
-                  'rounded-full px-2 text-xs ' +
-                  (esAnexo() ? 'bg-teal-600 text-white' : 'bg-slate-200 text-slate-700')
-                "
+        <div>
+          <p class="mb-1 px-3 text-sm font-medium text-slate-500">Reportes mensuales</p>
+          <div class="space-y-1">
+            @for (f of formularios; track f.tipo) {
+              <button
+                type="button"
+                (click)="ver(f.tipo)"
+                [attr.aria-current]="es(f.tipo) ? 'page' : null"
+                [class]="clase(es(f.tipo))"
               >
-                {{ estado.pacientesAnexo().length }}
-              </span>
+                {{ f.nombre }}
+              </button>
             }
-          </button>
+          </div>
         </div>
 
         @if (estado.reportesProfesionales().length > 0) {
@@ -124,8 +112,26 @@ const INACTIVO = 'text-slate-700 hover:bg-slate-100';
 export class Sidebar {
   protected readonly estado = inject(Estado);
 
-  protected readonly esGeneral = computed(() => this.estado.vista().tipo === 'general');
-  protected readonly esAnexo = computed(() => this.estado.vista().tipo === 'anexo');
+  protected readonly formularios: { tipo: FormularioTipo; nombre: string }[] = [
+    { tipo: 'resumen', nombre: 'Resumen estadístico mensual' },
+    { tipo: 'volcado', nombre: 'Volcado de consultas' },
+    { tipo: 'carga', nombre: 'Carga en el sistema' },
+    { tipo: 'obras', nombre: 'Obras sociales' },
+    { tipo: 'ecografia', nombre: 'Ecografía' },
+    { tipo: 'radiologia', nombre: 'Radiología' },
+    { tipo: 'rrhh', nombre: 'Recursos humanos' },
+    { tipo: 'c2', nombre: 'C-2 Epidemiológico (semanal)' },
+  ];
+
+  protected es(tipo: FormularioTipo): boolean {
+    const v = this.estado.vista();
+    // Con un profesional elegido desde la lista, se marca el profesional y no el formulario
+    return v.tipo === tipo && !(v.tipo === 'volcado' && v.id);
+  }
+
+  protected ver(tipo: FormularioTipo): void {
+    this.estado.setVista({ tipo } as Vista);
+  }
 
   protected readonly busqueda = signal('');
   protected readonly visibles = computed(() =>
@@ -144,7 +150,7 @@ export class Sidebar {
 
   protected esProfesional(id: string): boolean {
     const v = this.estado.vista();
-    return v.tipo === 'profesional' && v.id === id;
+    return v.tipo === 'volcado' && v.id === id;
   }
 
   protected tieneAvisos(r: ReporteProfesional): boolean {
@@ -155,15 +161,7 @@ export class Sidebar {
     return `${BASE} ${extra} ${activo ? ACTIVO : INACTIVO}`;
   }
 
-  protected verGeneral(): void {
-    this.estado.setVista({ tipo: 'general' });
-  }
-
-  protected verAnexo(): void {
-    this.estado.setVista({ tipo: 'anexo' });
-  }
-
   protected verProfesional(id: string): void {
-    this.estado.setVista({ tipo: 'profesional', id });
+    this.estado.setVista({ tipo: 'volcado', id });
   }
 }

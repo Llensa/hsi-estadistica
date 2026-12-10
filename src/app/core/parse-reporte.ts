@@ -162,6 +162,7 @@ export async function parseArchivo(file: File): Promise<ReporteProfesional[]> {
       profesionalesEnArchivo: grupos.length,
       claveProfesional: normClave(profesional),
       establecimiento: primerValor(g.filas, 'establecimiento') || primerValor(filas, 'establecimiento'),
+      departamento: primerValor(g.filas, 'departamento') || primerValor(filas, 'departamento'),
       especialidad: valoresDistintos(g.filas, 'especialidad').join(', '),
       profesional,
       filaEncabezado,

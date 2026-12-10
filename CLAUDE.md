@@ -1,8 +1,12 @@
 # Estadísticas médicas (volcado-hsi)
 
-App web que lee los Excel exportados de HSI (uno por profesional) y arma:
-la planilla diaria de consultas por profesional, el consolidado del centro de salud
-y los Anexos II de recupero financiero. Es una app de escritorio (Electron) sin backend.
+App de escritorio (Electron, sin backend) que lee el Detalle Nominal de Consultorios Externos de HSI
+(o los reportes por profesional) y arma los reportes mensuales: Resumen estadístico mensual, Volcado de
+consultas por profesional, Carga en el sistema, Obras sociales, Ecografía, Radiología, Recursos humanos
+y el C-2 (Informe Epidemiológico Semanal).
+Desde dic. 2026 ya no hay "Ver General" (planilla consolidada y formulario 2.1), ni planilla suelta por
+profesional, ni Anexos II, ni Excel general: repetían lo mismo que los formularios. Hay un respaldo de esa
+versión en `../respaldo-antes-de-limpieza-2026-12-05`.
 
 ## Comandos
 
@@ -27,13 +31,19 @@ y los Anexos II de recupero financiero. Es una app de escritorio (Electron) sin 
 - `src/app/core/`: lógica sin interfaz. Mantener funciones puras y testeables.
   - `columnas.ts`: nombres de columnas aceptados de HSI (normalizados con `normClave`)
   - `parse-reporte.ts`: lectura del Excel, búsqueda del encabezado, separación por profesional
-  - `calculos.ts`: fechas, edad, rangos etarios, N/R, matriz de 31 días, consolidado
-  - `anexo.ts`: pacientes con obra social para el Anexo II
+  - `calculos.ts`: fechas, edad, rangos etarios, N/R, matriz de 31 días (con programas por día)
+  - `periodo.ts`: filas de un mes y servicio de una planilla (compartido por todos los formularios)
+  - `programas.ts`: programas reconocidos en los textos de HSI (crecimiento, desnutrición, lactancia,
+    embarazo con trimestre, puérpera, anticoncepción)
+  - `horario.ts`: carga horaria semanal -> horas de cada día del mes
+  - `imagenes.ts`: ecografías y radiografías del mes (servicios de imágenes)
+  - `obras-sociales.ts`: cobertura del mes (obra social, Programa Sumar aparte, sin cobertura)
   - `avisos.ts`: avisos de calidad de datos
   - `busqueda.ts`: filtro de profesionales de la barra lateral
-  - `resumen.ts`: control de Anexos y totales por obra social
-  - `rmce.ts`: Resumen Mensual de Consultorio Externo (formulario 2.1, versión corta): "1 a 4" junta 1 y 2 a 4; TOTAL incluye género sin especificar
-  - `exportar.ts`: Excel único con todo lo cargado (pacientes solo si el usuario lo elige)
+  - `c2.ts`: C-2 semanal: semana epidemiológica, frente (casos con nombre) y dorso (conteo por edad)
+  - `registros.ts`: lo escrito a mano en los formularios mensuales; se guarda solo (archivo en la PC
+    vía `preload.cjs`, o localStorage en el navegador) y con respaldo .json
+  - `formularios.ts`, `prestaciones.ts`: volcado, resumen, ecografía y radiología
   - `lector.ts`, `lector.worker.ts`: lectura de Excel en un Web Worker
   - `estado.ts`: estado global con signals
   - `confirmacion.ts` y `quitar.ts`: confirmación antes de borrar
@@ -44,16 +54,31 @@ y los Anexos II de recupero financiero. Es una app de escritorio (Electron) sin 
 - Encabezado: la fila que contiene "Fecha de atención" (normalmente la fila 4).
 - Edad = fecha de atención - fecha de nacimiento.
 - Rangos: -1, 1, 2 a 4, 5 a 9, 10 a 14, 15 a 19, 20 a 49, 50 a 64, 65 y más.
-- Género: "Varón cis" = M, "Mujer cis" = F, cualquier otro valor = "Sin Especificar".
+- Género: "Varón cis" = M, "Mujer cis" = F. Otro valor o vacío: se usa la columna "Sexo" si existe;
+  si no, "Sin Especificar".
+- Consultas nuevas de niños (formularios): las N del día por edad: menores de 1, 1 a 4, 5 a 14.
+- Sexo sin especificar: columna propia "Sin especificar" en Volcado y Resumen (M + F + S/E = TOTAL).
+- Programas (`programas.ts`): sugerencias editables. Crecimiento por edad (<15); desnutrición y
+  embarazo 1ra vez = N, ulterior = R; embarazo solo va a un trimestre si HSI lo dice (si no, se avisa);
+  anticoncepción N = ingreso, R = en programa.
+- Horas asistenciales del Volcado: salen de la carga horaria semanal del profesional (se guarda sin mes)
+  y se corrigen día por día.
+- Lo calculado (HSI u horario) se muestra en verde; lo escrito a mano manda. Borrar lo escrito vuelve al cálculo.
+- Programa Sumar no es obra social: se cuenta aparte en Obras sociales.
 - N/R: primera atención de cada DNI dentro de la planilla del profesional = N; las siguientes = R.
 - TOTAL CONSULTAS = N + R. Fila T = suma vertical.
 - Si un archivo trae varios profesionales, se separa en una planilla por profesional.
 - Quitar planillas siempre pide confirmación.
+- C-2: semana epidemiológica de domingo a sábado; la semana 1 es la que tiene el 4 de enero.
+  Grupos del dorso: <1, 1, 2 a 4, 5 a 9, 10 a 14, 15 a 24, 25 a 34, 35 a 44, 45 a 64, 65 y +, s/esp.
+  La patología sale de 'Problemas de salud' (reglas en `c2.ts`). Cada paciente cuenta una vez
+  por patología (dorso) o por evento (frente) en la semana. El frente incluye siempre mordeduras
+  de animales e intento de suicidio / autoeliminación.
 
 ## Convenciones
 
 - Textos de la interfaz en español rioplatense (vos), cortos y claros.
-- Impresión: planilla en A4 horizontal y Anexo II en A4 vertical, una hoja por paciente.
+- Impresión: formularios a tamaño real (A4 sin márgenes) y C-2 en A4 horizontal.
   Lo que no se imprime lleva la clase `no-print`.
 - Después de cada cambio, correr `npm run build` y revisar que no haya errores.
 
@@ -65,3 +90,14 @@ con datos inventados.
 
 `electron/main.cjs` bloquea toda conexión externa y usa una sesión solo en memoria.
 No quitar esas protecciones ni agregar persistencia de datos sin confirmar con el usuario.
+Única persistencia aprobada por el usuario (dic. 2026): lo escrito a mano en los formularios mensuales
+(`userData/formularios.json`, incluye carga horaria y nombres de profesionales de RRHH), más el respaldo
+.json. Nunca guardar datos de pacientes de HSI (lo calculado no se guarda: se recalcula al cargar).
+`electron/preload.cjs` expone solo `guardarPdf`, `leerFormularios` y `guardarFormularios`: no agregarle
+más funciones sin confirmar.
+
+## C-2
+
+- `hoja-c2-frente.ts` y `hoja-c2-dorso.ts` copian el formulario impreso de Epidemiología de Mendoza
+  (medidas en mm, 20 renglones por hoja). Los textos del dorso (ENO) están en `c2.ts`.
+- En impresión no dejar márgenes en `.c2-marco` ni usar `<details>`: Chromium agrega una hoja en blanco.
