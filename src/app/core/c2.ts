@@ -162,7 +162,7 @@ export const SECCIONES_C2: { seccion: string; patologias: Regla[] }[] = [
       {
         nombre: 'Síndrome bronquial obstructivo recurrente (BOR)',
         incluye:
-          /\b(bronquial obstructiv\w*|obstruccion bronquial|broncoobstruc\w*|bronco obstruc\w*|broncoespasm\w*|sbo|bor|bronquitis (aguda )?(obstructiva|espastica|asmatiforme|sibilante)|bronquitis (aguda )?con (obstruccion|broncoespasmo|sibilancias|broncoobstruccion)|sibilancias|lactante sibilante|hiperreactividad bronquial|asma\w*|crisis asmatica)\b/,
+          /\b(bronquial obstructiv\w*|obstruccion bronquial|broncoobstruc\w*|bronco obstruc\w*|broncoespasm\w*|sbo|bor|bronquitis|sibilancias|lactante sibilante|hiperreactividad bronquial|asma\w*|crisis asmatica)\b/,
       },
     ],
   },
@@ -315,11 +315,6 @@ const DUDOSO =
 /** Diagnósticos conocidos que no tienen fila en el formulario */
 const SIN_FILA: { patron: RegExp; estado: EstadoDx; motivo: string }[] = [
   {
-    patron: /\bbronquitis\b/,
-    estado: 'sin-evento',
-    motivo: 'La bronquitis sin obstrucción no tiene fila en el C-2.',
-  },
-  {
     patron: /\b(covid\w*|sars cov\w*|coronavirus)/,
     estado: 'revisar',
     motivo: 'COVID-19 no tiene fila en el formulario C-2.',
@@ -328,7 +323,7 @@ const SIN_FILA: { patron: RegExp; estado: EstadoDx; motivo: string }[] = [
 
 /** Palabras que hacen pensar en un evento de vigilancia aunque no coincida ninguna regla */
 const PARECE_EPI =
-  /\b(respirator\w*|tos|bronq\w*|pulmon\w*|neumo\w*|virosis|viral|febril|fiebre|diarre\w*|vomito\w*|exantem\w*|erupcion|ictericia|transmision sexual|mordid\w*|picadura|intoxicacion|envenenamiento)\b/;
+  /\b(respirator\w*|bronq\w*|pulmon\w*|neumo\w*|virosis|viral|febril|fiebre|diarre\w*|vomito\w*|exantem\w*|erupcion|ictericia|transmision sexual|mordid\w*|picadura|intoxicacion|envenenamiento)\b/;
 
 const porTexto = (t: string) => (r: ReglaConDestino) => r.regla.incluye.test(t) && !r.regla.excluye?.test(t);
 

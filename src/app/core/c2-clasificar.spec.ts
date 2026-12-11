@@ -51,9 +51,10 @@ describe('C-2: texto de HSI', () => {
 });
 
 describe('C-2: clasificación de diagnósticos', () => {
-  it('distingue bronquitis, bronquitis con obstrucción y bronquiolitis', () => {
-    expect(clasificarProblema('Bronquitis aguda', 'F', 30).estado).toBe('sin-evento');
+  it('la bronquitis (con o sin obstrucción) y el asma van a BOR; la bronquiolitis aparte', () => {
     const bor = 'Síndrome bronquial obstructivo recurrente (BOR)';
+    expect(donde('Bronquitis aguda')).toEqual([bor]);
+    expect(donde('J20.9')).toEqual([bor]);
     expect(donde('Bronquitis obstructiva')).toEqual([bor]);
     expect(donde('bronquitis aguda con broncoespasmo')).toEqual([bor]);
     expect(donde('SBO')).toEqual([bor]);
@@ -89,11 +90,12 @@ describe('C-2: clasificación de diagnósticos', () => {
   it('COVID-19 y lo que parece de vigilancia quedan a revisar', () => {
     expect(clasificarProblema('COVID-19', 'F', 30).estado).toBe('revisar');
     expect(clasificarProblema('IRAB', 'F', 30).estado).toBe('revisar');
+    expect(clasificarProblema('Tos', 'F', 30).estado).toBe('sin-evento');
+    expect(clasificarProblema('Control de niño sano', 'F', 1).estado).toBe('sin-evento');
     expect(clasificarProblema('Hipertensión arterial', 'F', 30).estado).toBe('sin-evento');
   });
   it('el diccionario propio manda sobre las reglas', () => {
     const dic = { 'bronquitis aguda': 'D:I.R.A. alta', 'faringitis aguda': '-' };
-    expect(donde('Bronquitis aguda')).toEqual([]);
     const c = clasificarProblema('Bronquitis aguda', 'F', 30, dic);
     expect([c.estado, c.origen, c.dorso]).toEqual(['contado', 'diccionario', ['I.R.A. alta']]);
     expect(clasificarProblema('Faringitis  AGUDA', 'F', 30, dic).estado).toBe('no-notifica');
@@ -121,8 +123,8 @@ describe('C-2: nada se pierde y todo se puede corregir', () => {
       ['Bronquiolitis', 'revisar'],
       ['neumonai', 'revisar'],
       ['Bronquiolitis', 'contado'],
+      ['bronquitis aguda', 'contado'],
       ['NAC', 'contado'],
-      ['bronquitis aguda', 'sin-evento'],
       ['HTA', 'sin-evento'],
     ]);
   });

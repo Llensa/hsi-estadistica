@@ -75,8 +75,9 @@ versión en `../respaldo-antes-de-limpieza-2026-12-05`.
   Grupos del dorso: <1, 1, 2 a 4, 5 a 9, 10 a 14, 15 a 24, 25 a 34, 35 a 44, 45 a 64, 65 y +, s/esp.
   La patología sale de 'Problemas de salud' (reglas en `c2.ts`, abreviaturas y CIE-10 en `c2-texto.ts`).
   Nada se descarta: lo dudoso (error de tipeo, "descartado", "contacto", "control", edad fuera de rango,
-  COVID-19) queda "A revisar" sin contarse. Bronquitis sin obstrucción = sin evento; bronquitis
-  obstructiva, broncoespasmo y asma = BOR; bronquiolitis solo en menores de 2 años.
+  COVID-19) queda "A revisar" sin contarse. Bronquitis (aguda o con obstrucción, para Juan es lo mismo),
+  broncoespasmo y asma = BOR; bronquiolitis solo en menores de 2 años. "Tos" y "control" (niño sano)
+  no son eventos. Gripe/influenza = ETI. El motivo de consulta no se usa.
   El diccionario propio (texto de HSI -> evento) manda sobre las reglas. Cada paciente cuenta una vez
   por patología (dorso) o por evento (frente) en la semana. El frente incluye siempre mordeduras
   de animales e intento de suicidio / autoeliminación.
