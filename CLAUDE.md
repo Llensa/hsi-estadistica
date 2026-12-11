@@ -40,7 +40,9 @@ versión en `../respaldo-antes-de-limpieza-2026-12-05`.
   - `obras-sociales.ts`: cobertura del mes (obra social, Programa Sumar aparte, sin cobertura)
   - `avisos.ts`: avisos de calidad de datos
   - `busqueda.ts`: filtro de profesionales de la barra lateral
-  - `c2.ts`: C-2 semanal: semana epidemiológica, frente (casos con nombre) y dorso (conteo por edad)
+  - `c2.ts`: C-2 semanal: semana epidemiológica, frente (casos con nombre), dorso (conteo por edad),
+    clasificación de cada diagnóstico (contado, a revisar, sin evento) y diccionario propio
+  - `c2-texto.ts`: abreviaturas de la jerga médica, códigos CIE-10 en el texto y errores de tipeo
   - `registros.ts`: lo escrito a mano en los formularios mensuales; se guarda solo (archivo en la PC
     vía `preload.cjs`, o localStorage en el navegador) y con respaldo .json
   - `formularios.ts`, `prestaciones.ts`: volcado, resumen, ecografía y radiología
@@ -75,7 +77,12 @@ versión en `../respaldo-antes-de-limpieza-2026-12-05`.
 - Quitar planillas siempre pide confirmación.
 - C-2: semana epidemiológica de domingo a sábado; la semana 1 es la que tiene el 4 de enero.
   Grupos del dorso: <1, 1, 2 a 4, 5 a 9, 10 a 14, 15 a 24, 25 a 34, 35 a 44, 45 a 64, 65 y +, s/esp.
-  La patología sale de 'Problemas de salud' (reglas en `c2.ts`). Cada paciente cuenta una vez
+  La patología sale de 'Problemas de salud' (reglas en `c2.ts`, abreviaturas y CIE-10 en `c2-texto.ts`).
+  Nada se descarta: lo dudoso (error de tipeo, "descartado", "contacto", "control", edad fuera de rango,
+  COVID-19) queda "A revisar" sin contarse. Bronquitis (aguda o con obstrucción, para Juan es lo mismo),
+  broncoespasmo y asma = BOR; bronquiolitis solo en menores de 2 años. "Tos" y "control" (niño sano)
+  no son eventos. Gripe/influenza = ETI. El motivo de consulta no se usa.
+  El diccionario propio (texto de HSI -> evento) manda sobre las reglas. Cada paciente cuenta una vez
   por patología (dorso) o por evento (frente) en la semana. El frente incluye siempre mordeduras
   de animales e intento de suicidio / autoeliminación.
 
@@ -96,7 +103,8 @@ con datos inventados.
 No quitar esas protecciones ni agregar persistencia de datos sin confirmar con el usuario.
 Única persistencia aprobada por el usuario (dic. 2026): lo escrito a mano en los formularios mensuales
 (`userData/formularios.json`, incluye carga horaria y nombres de profesionales de RRHH), más el respaldo
-.json. Nunca guardar datos de pacientes de HSI (lo calculado no se guarda: se recalcula al cargar).
+.json. En el mismo archivo (aprobado 10-dic-2026): el diccionario de diagnósticos del C-2 y los números
+corregidos del dorso. Las correcciones del frente del C-2 tienen datos de pacientes: solo en memoria. Nunca guardar datos de pacientes de HSI (lo calculado no se guarda: se recalcula al cargar).
 `electron/preload.cjs` expone solo `guardarPdf`, `leerFormularios` y `guardarFormularios`: no agregarle
 más funciones sin confirmar.
 

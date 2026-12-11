@@ -1,6 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { SIN_PROFESIONAL } from './parse-reporte';
-import { DATOS_C2_VACIOS, type DatosC2 } from './c2';
+import { DATOS_C2_VACIOS, type CorreccionesFrente, type DatosC2 } from './c2';
 import type { ReporteProfesional, Vista } from './types';
 
 export interface ResultadoAgregar {
@@ -37,6 +37,8 @@ export class Estado {
   /** Encabezado del C-2 que no viene en HSI y semana elegida ('AAAA-SS'). Solo en memoria. */
   readonly datosC2 = signal<DatosC2>(DATOS_C2_VACIOS);
   readonly semanaC2 = signal('');
+  /** Correcciones a mano del frente del C-2 (tienen datos de pacientes: no se guardan) */
+  readonly correccionesFrente = signal<CorreccionesFrente>({});
 
   /** Meses presentes en todos los archivos ('AAAA-MM') */
   readonly periodos = computed(() =>

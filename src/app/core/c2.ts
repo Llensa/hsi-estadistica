@@ -1,11 +1,14 @@
 import { calcularEdad, formatearFecha, normalizarDni, normalizarGenero, parseFecha, type YMD } from './calculos';
+import { prepararTexto, parecidoA } from './c2-texto';
 import { esVacio, indexarFila, normClave, texto, valor } from './columnas';
 import type { ReporteProfesional } from './types';
 
 /**
  * Informe Epidemiológico Semanal C-2 (Ley Nacional 15.465), Mendoza.
  * Dorso: notificación semanal por grupo de edad. Frente: listado de casos a notificar.
- * La clasificación se hace por palabras clave sobre 'Problemas de salud'.
+ * La clasificación se hace por palabras clave sobre 'Problemas de salud', después de expandir
+ * abreviaturas y códigos CIE-10 (c2-texto.ts). Lo que no se puede clasificar con seguridad
+ * queda 'A revisar' y nunca se descarta. El diccionario propio (texto -> evento) manda.
  */
 
 const DIA = 86_400_000;
@@ -75,6 +78,8 @@ interface Regla {
   excluye?: RegExp;
   /** Solo para un sexo: M = varón, F = mujer */
   sexo?: 'M' | 'F';
+  /** Edad máxima en años cumplidos (sin edad informada no se cuenta: va a revisar) */
+  edadMax?: number;
 }
 
 const PURULENTA = /\b(uretritis|gonorrea|gonococ\w*|blenorragia)\b|secrecion \w* ?purulenta/;
@@ -107,7 +112,7 @@ export const SECCIONES_C2: { seccion: string; patologias: Regla[] }[] = [
   {
     seccion: 'Gastroentéricas',
     patologias: [
-      { nombre: 'Diarreas', incluye: /\b(diarrea\w*|gastroenteritis|gastroenterocolitis|enterocolitis)\b/ },
+      { nombre: 'Diarreas', incluye: /\b(diarre\w*|gastroenteritis|gastroenterocolitis|enterocolitis|sindrome diarreico)\b/ },
       {
         nombre: 'Parasitosis intestinal',
         incluye: /\b(parasitosis|enteroparasitosis|oxiur\w*|giardi\w*|ascari\w*|helmint\w*|teniasis|amebiasis)\b/,
@@ -142,18 +147,22 @@ export const SECCIONES_C2: { seccion: string; patologias: Regla[] }[] = [
   {
     seccion: 'Respiratorias',
     patologias: [
-      { nombre: 'Enfermedad tipo influenza (ETI)', incluye: /\b(enfermedad tipo influenza|eti|influenza|gripe|sindrome gripal)\b/ },
+      {
+        nombre: 'Enfermedad tipo influenza (ETI)',
+        incluye: /\b(enfermedad tipo influenza|eti|influenza|gripe|gripal)\b/,
+      },
       {
         nombre: 'I.R.A. alta',
         incluye:
-          /\b(faring\w*|amigdal\w*|rinofaring\w*|nasofaring\w*|resfri\w*|catarro|laringitis|sinusitis|angina|infeccion (respiratoria )?(aguda )?(de (las )?vias (respiratorias )?)?(aerea\w* )?superior\w*|ira alta|ivas|vias? aereas? superior\w*|infeccion (de las )?vias (aereas|respiratorias) altas?)/,
-        excluye: /\b(gripe|influenza|enfermedad tipo influenza)\b/,
+          /\b(faring\w*|amigdal\w*|rinofaring\w*|nasofaring\w*|resfri\w*|catarro|laringitis|sinusitis|angina|infeccion (respiratoria )?(aguda )?(de (las )?vias (respiratorias )?)?(aerea\w* )?superior\w*|ira alta|ivas|vias? aereas? superior\w*|infeccion (de las )?vias (aereas|respiratorias) altas?|rinitis (aguda|viral|infecciosa)|coriza|laringotraque\w*|crup|epiglotitis)/,
+        excluye: /\b(gripe|gripal|influenza|enfermedad tipo influenza)\b/,
       },
       { nombre: 'I.R.A. media', incluye: /\b(otitis|ira media)\b/, excluye: /\botitis externa/ },
       { nombre: 'I.R.A. internada (IRAG)', incluye: /\b(irag|ira grave|infeccion respiratoria aguda grave)\b/ },
       {
         nombre: 'Síndrome bronquial obstructivo recurrente (BOR)',
-        incluye: /\b(bronquial obstructiv\w*|obstruccion bronquial|broncoobstruc\w*|broncoespasmo|sbo|bor)\b/,
+        incluye:
+          /\b(bronquial obstructiv\w*|obstruccion bronquial|broncoobstruc\w*|bronco obstruc\w*|broncoespasm\w*|sbo|bor|bronquitis|sibilancias|lactante sibilante|hiperreactividad bronquial|asma\w*|crisis asmatica)\b/,
       },
     ],
   },
@@ -168,7 +177,7 @@ export const EVENTOS_FRENTE: Regla[] = [
   { nombre: 'VIH / Sida', incluye: /\b(vih|hiv|sida|inmunodeficiencia humana)\b/ },
   { nombre: 'Hepatitis', incluye: /\bhepatitis\b/ },
   { nombre: 'Neumonía', incluye: /\b(neumonia\w*|bronconeumonia\w*|pulmonia)\b/ },
-  { nombre: 'Bronquiolitis', incluye: /\bbronquiolitis\b/ },
+  { nombre: 'Bronquiolitis', incluye: /\bbronquiolitis\b/, edadMax: 1 },
   { nombre: 'Mordedura de animal', incluye: /\b(mordedura|mordido|mordida)\b/, excluye: PONZONOSO },
   { nombre: 'Intento de suicidio / autoeliminación', incluye: /\b(suicid\w*|autoelimin\w*|autolesi\w*|autoagresi\w*)/, excluye: IDEACION },
   { nombre: 'Botulismo', incluye: /\bbotulismo\b/ },
@@ -180,7 +189,7 @@ export const EVENTOS_FRENTE: Regla[] = [
   { nombre: 'Fiebre tifoidea y paratifoidea', incluye: /\b(fiebre )?(para)?tifoidea\b/ },
   { nombre: 'Intoxicación por moluscos (marea roja)', incluye: /\b(marea roja|intoxicacion por moluscos)\b/ },
   { nombre: 'Diarrea aguda sanguinolenta', incluye: /\b(diarrea \w* ?sanguinolenta|disenteria)\b/ },
-  { nombre: 'Coqueluche', incluye: /\b(coqueluche|tos convulsa|tos ferina|pertussis)\b/ },
+  { nombre: 'Coqueluche', incluye: /\b(coqueluch\w*|tos convulsa|tos ferina|pertussis)\b/ },
   { nombre: 'Difteria', incluye: /\bdifteria\b/ },
   { nombre: 'Parálisis flácida aguda', incluye: /\bparalisis flacida\b/ },
   { nombre: 'Tétanos', incluye: /\btetanos\b/ },
@@ -223,19 +232,169 @@ export const EVENTOS_FRENTE: Regla[] = [
 
 /**
  * HSI junta varios problemas en una celda separados por coma ("bronquitis, gripe con faringitis").
- * Cada uno se clasifica por separado. Devuelve el problema que cumple la regla, o ''.
+ * Cada uno se clasifica por separado.
  */
-const problemas = (texto: string) =>
+export const separarProblemas = (texto: string) =>
   texto.split(/[,;\n]/).map((p) => p.trim()).filter(Boolean);
 
-function cumple(r: Regla, problema: string, sexo: 'M' | 'F' | ''): string {
-  if (r.sexo && r.sexo !== sexo) return '';
-  return (
-    problemas(problema).find((p) => {
-      const n = normClave(p);
-      return r.incluye.test(n) && !r.excluye?.test(n);
-    }) ?? ''
-  );
+// ---------- Clasificación de cada diagnóstico ----------
+
+/**
+ * Diccionario propio: texto de HSI normalizado (normClave) -> destino.
+ * Destino: 'D:<fila del dorso>', 'F:<evento del frente>' o '-' (no se notifica).
+ */
+export type Diccionario = Record<string, string>;
+export const NO_NOTIFICA = '-';
+
+/** Eventos que van juntos: el dorso y el frente los cuentan a la vez */
+const PARES: [dorso: string, frente: string][] = [
+  ['Mordidos por animales domésticos', 'Mordedura de animal'],
+  ['Intento de suicidio', 'Intento de suicidio / autoeliminación'],
+];
+
+interface ReglaConDestino {
+  regla: Regla;
+  destino: string;
+}
+const REGLAS: ReglaConDestino[] = [
+  ...SECCIONES_C2.flatMap((s) => s.patologias.map((regla) => ({ regla, destino: `D:${regla.nombre}` }))),
+  ...EVENTOS_FRENTE.map((regla) => ({ regla, destino: `F:${regla.nombre}` })),
+];
+
+/** Opciones para asignar un diagnóstico a mano */
+export const DESTINOS_C2: { id: string; etiqueta: string }[] = [
+  ...SECCIONES_C2.flatMap((s) => s.patologias.map((p) => ({ id: `D:${p.nombre}`, etiqueta: `Dorso: ${p.nombre}` }))),
+  ...EVENTOS_FRENTE.filter((e) => !PARES.some(([, f]) => f === e.nombre)).map((e) => ({
+    id: `F:${e.nombre}`,
+    etiqueta: `Frente: ${e.nombre}`,
+  })),
+];
+
+/** Filas del dorso y eventos del frente de un destino del diccionario (con su par) */
+export function expandirDestino(destino: string): { dorso: string[]; frente: string[] } {
+  const nombre = destino.slice(2);
+  if (destino.startsWith('D:') && SECCIONES_C2.some((s) => s.patologias.some((p) => p.nombre === nombre))) {
+    const par = PARES.find(([d]) => d === nombre);
+    return { dorso: [nombre], frente: par ? [par[1]] : [] };
+  }
+  if (destino.startsWith('F:') && EVENTOS_FRENTE.some((e) => e.nombre === nombre)) {
+    const par = PARES.find(([, f]) => f === nombre);
+    return { dorso: par ? [par[0]] : [], frente: [nombre] };
+  }
+  return { dorso: [], frente: [] };
+}
+
+/** Destino que se muestra en las opciones: los eventos con par se eligen por su fila del dorso */
+function destinoVisible(destino: string): string {
+  const par = PARES.find(([, f]) => destino === `F:${f}`);
+  return par ? `D:${par[0]}` : destino;
+}
+
+/** contado = suma en el C-2; revisar = hay que mirarlo; sin-evento = no es del C-2; no-notifica = lo marcaste vos */
+export type EstadoDx = 'contado' | 'revisar' | 'sin-evento' | 'no-notifica';
+
+export interface ClasificacionDx {
+  /** Texto tal como vino de HSI */
+  texto: string;
+  /** Clave del diccionario */
+  clave: string;
+  dorso: string[];
+  frente: string[];
+  estado: EstadoDx;
+  /** Quién decidió: las reglas de la app o tu diccionario */
+  origen: 'regla' | 'diccionario' | '';
+  motivo: string;
+  /** Destino sugerido para 'A revisar' ('' = ninguno) */
+  sugerencia: string;
+}
+
+/** El diagnóstico existe pero el texto dice que no es un caso nuevo */
+const DUDOSO =
+  /\b(descart\w*|antecedente\w*|contacto|control|vacuna\w*|vacunacion|secuela\w*|negativ\w*|profilaxis|prevencion|historia de|riesgo de|pesquisa)\b/;
+
+/** Diagnósticos conocidos que no tienen fila en el formulario */
+const SIN_FILA: { patron: RegExp; estado: EstadoDx; motivo: string }[] = [
+  {
+    patron: /\b(covid\w*|sars cov\w*|coronavirus)/,
+    estado: 'revisar',
+    motivo: 'COVID-19 no tiene fila en el formulario C-2.',
+  },
+];
+
+/** Palabras que hacen pensar en un evento de vigilancia aunque no coincida ninguna regla */
+const PARECE_EPI =
+  /\b(respirator\w*|bronq\w*|pulmon\w*|neumo\w*|virosis|viral|febril|fiebre|diarre\w*|vomito\w*|exantem\w*|erupcion|ictericia|transmision sexual|mordid\w*|picadura|intoxicacion|envenenamiento)\b/;
+
+const porTexto = (t: string) => (r: ReglaConDestino) => r.regla.incluye.test(t) && !r.regla.excluye?.test(t);
+
+function motivoCondicion(r: Regla, edad: number | null): string {
+  if (r.edadMax !== undefined) {
+    const limite = `solo menores de ${r.edadMax + 1} años`;
+    return edad === null ? `${r.nombre}: falta la edad (${limite}).` : `${r.nombre}: tiene ${edad} años (${limite}).`;
+  }
+  return `${r.nombre}: depende del sexo, y no coincide o no está informado.`;
+}
+
+export function clasificarProblema(
+  texto: string,
+  sexo: 'M' | 'F' | '',
+  edad: number | null,
+  dic: Diccionario = {}
+): ClasificacionDx {
+  const clave = normClave(texto);
+  const base: Omit<ClasificacionDx, 'estado'> = { texto, clave, dorso: [], frente: [], origen: '', motivo: '', sugerencia: '' };
+
+  const elegido = dic[clave];
+  if (elegido === NO_NOTIFICA) {
+    return { ...base, estado: 'no-notifica', origen: 'diccionario', motivo: 'Marcado por vos: no se notifica.' };
+  }
+  if (elegido) {
+    const destinos = expandirDestino(elegido);
+    if (destinos.dorso.length || destinos.frente.length) {
+      return { ...base, ...destinos, estado: 'contado', origen: 'diccionario' };
+    }
+  }
+
+  const t = prepararTexto(texto);
+  const coinciden = REGLAS.filter(porTexto(t));
+  if (coinciden.length) {
+    const dudoso = t.match(DUDOSO);
+    if (dudoso) {
+      return {
+        ...base,
+        estado: 'revisar',
+        motivo: `Dice "${dudoso[0]}": fijate si es un caso nuevo.`,
+        sugerencia: destinoVisible(coinciden[0].destino),
+      };
+    }
+    const cumple = ({ regla: r }: ReglaConDestino) =>
+      (!r.sexo || r.sexo === sexo) && (r.edadMax === undefined || (edad !== null && edad <= r.edadMax));
+    const validas = coinciden.filter(cumple);
+    if (validas.length) {
+      const nombres = (pre: string) =>
+        validas.filter((r) => r.destino.startsWith(pre)).map((r) => r.regla.nombre);
+      return { ...base, dorso: nombres('D:'), frente: nombres('F:'), estado: 'contado', origen: 'regla' };
+    }
+    const r = coinciden.find((x) => !cumple(x))!;
+    return { ...base, estado: 'revisar', motivo: motivoCondicion(r.regla, edad), sugerencia: destinoVisible(r.destino) };
+  }
+
+  const sinFila = SIN_FILA.find((s) => s.patron.test(t));
+  if (sinFila) return { ...base, estado: sinFila.estado, motivo: sinFila.motivo };
+
+  const parecida = parecidoA(t);
+  if (parecida) {
+    return {
+      ...base,
+      estado: 'revisar',
+      motivo: `¿Quisiste decir "${parecida}"?`,
+      sugerencia: destinoVisible(REGLAS.find(porTexto(parecida))?.destino ?? ''),
+    };
+  }
+  if (PARECE_EPI.test(t)) {
+    return { ...base, estado: 'revisar', motivo: 'Parece de vigilancia, pero no coincide con ningún evento.' };
+  }
+  return { ...base, estado: 'sin-evento' };
 }
 
 // ---------- Atenciones ----------
@@ -331,19 +490,33 @@ export interface SeccionDorso {
   filas: FilaDorso[];
 }
 
+/** Cada diagnóstico de cada atención, ya clasificado */
+export interface AtencionClasificada {
+  atencion: AtencionC2;
+  dx: ClasificacionDx[];
+}
+
+export function clasificarAtenciones(atenciones: AtencionC2[], dic: Diccionario = {}): AtencionClasificada[] {
+  return atenciones.map((atencion) => ({
+    atencion,
+    dx: separarProblemas(atencion.problema).map((p) => clasificarProblema(p, atencion.sexo, atencion.edad, dic)),
+  }));
+}
+
 /** Cuenta cada paciente una sola vez por patología en la semana */
-export function calcularDorso(atenciones: AtencionC2[]): SeccionDorso[] {
+export function calcularDorso(atenciones: AtencionC2[], dic: Diccionario = {}): SeccionDorso[] {
+  const clasificadas = clasificarAtenciones(atenciones, dic);
   return SECCIONES_C2.map(({ seccion, patologias }) => ({
     seccion,
     filas: patologias.map((p) => {
       const vistos = new Set<string>();
       const diagnosticos = new Set<string>();
       const porGrupo = GRUPOS_C2.map(() => 0);
-      for (const a of atenciones) {
-        const encontrado = cumple(p, a.problema, a.sexo);
+      for (const { atencion: a, dx } of clasificadas) {
+        const encontrado = dx.find((d) => d.dorso.includes(p.nombre));
         if (!encontrado || vistos.has(a.clave)) continue;
         vistos.add(a.clave);
-        diagnosticos.add(encontrado);
+        diagnosticos.add(encontrado.texto);
         porGrupo[grupoC2(a.edad)]++;
       }
       return {
@@ -356,9 +529,84 @@ export function calcularDorso(atenciones: AtencionC2[]): SeccionDorso[] {
   }));
 }
 
+/** Campo de una celda corregida a mano del dorso: 'fila|grupo' */
+export const campoDorso = (fila: string, grupo: number) => `${fila}|${grupo}`;
+
+/** El dorso con lo escrito a mano: lo escrito manda y el total se vuelve a sumar */
+export function corregirDorso(dorso: SeccionDorso[], manual: Record<string, string>): SeccionDorso[] {
+  return dorso.map((sec) => ({
+    ...sec,
+    filas: sec.filas.map((f) => {
+      const porGrupo = f.porGrupo.map((v, i) => {
+        const m = manual[campoDorso(f.nombre, i)];
+        if (m === undefined || m === '') return v;
+        const n = Number(m.replace(',', '.'));
+        return Number.isFinite(n) ? n : v;
+      });
+      return { ...f, porGrupo, total: porGrupo.reduce((x, y) => x + y, 0) };
+    }),
+  }));
+}
+
+// ---------- Revisión de diagnósticos ----------
+
+export interface DiagnosticoRevision {
+  clave: string;
+  /** Primer texto con que apareció en HSI */
+  texto: string;
+  estado: EstadoDx;
+  origen: ClasificacionDx['origen'];
+  /** Filas y eventos donde se contó */
+  destinos: string[];
+  motivo: string;
+  sugerencia: string;
+  /** Pacientes distintos con este diagnóstico en la semana */
+  pacientes: number;
+}
+
+const ORDEN_ESTADO: Record<EstadoDx, number> = { revisar: 0, contado: 1, 'sin-evento': 2, 'no-notifica': 3 };
+
+/**
+ * Todos los diagnósticos de la semana, agrupados por texto y resultado: los contados, los que hay
+ * que revisar y los que no son del C-2. Nada queda afuera. Sin datos de pacientes.
+ */
+export function revisarDiagnosticos(atenciones: AtencionC2[], dic: Diccionario = {}): DiagnosticoRevision[] {
+  const grupos = new Map<string, DiagnosticoRevision & { vistos: Set<string> }>();
+  for (const { atencion, dx } of clasificarAtenciones(atenciones, dic)) {
+    for (const d of dx) {
+      const destinos = [...d.dorso.map((n) => `Dorso: ${n}`), ...d.frente.map((n) => `Frente: ${n}`)];
+      const id = [d.clave, d.estado, d.motivo, destinos.join('|')].join('#');
+      let g = grupos.get(id);
+      if (!g) {
+        g = {
+          clave: d.clave,
+          texto: d.texto,
+          estado: d.estado,
+          origen: d.origen,
+          destinos,
+          motivo: d.motivo,
+          sugerencia: d.sugerencia,
+          pacientes: 0,
+          vistos: new Set(),
+        };
+        grupos.set(id, g);
+      }
+      if (!g.vistos.has(atencion.clave)) {
+        g.vistos.add(atencion.clave);
+        g.pacientes++;
+      }
+    }
+  }
+  return [...grupos.values()]
+    .map(({ vistos: _, ...g }) => g)
+    .sort((a, b) => ORDEN_ESTADO[a.estado] - ORDEN_ESTADO[b.estado] || b.pacientes - a.pacientes || a.clave.localeCompare(b.clave));
+}
+
 // ---------- Frente ----------
 
 export interface CasoFrente {
+  /** Evento y paciente: identifica el renglón para corregirlo a mano */
+  id: string;
   evento: string;
   fecha: string;
   dni: string;
@@ -374,12 +622,13 @@ export interface CasoFrente {
 const aaaammdd = (f: YMD) => f.y * 10_000 + f.m * 100 + f.d;
 
 /** Un caso por paciente y evento en la semana (casos de 1° vez), ordenados por fecha */
-export function calcularFrente(atenciones: AtencionC2[]): CasoFrente[] {
+export function calcularFrente(atenciones: AtencionC2[], dic: Diccionario = {}): CasoFrente[] {
   const vistos = new Set<string>();
   const casos: { orden: number; caso: CasoFrente }[] = [];
-  for (const a of [...atenciones].sort((x, y) => aaaammdd(x.fecha) - aaaammdd(y.fecha))) {
+  const ordenadas = [...atenciones].sort((x, y) => aaaammdd(x.fecha) - aaaammdd(y.fecha));
+  for (const { atencion: a, dx } of clasificarAtenciones(ordenadas, dic)) {
     for (const e of EVENTOS_FRENTE) {
-      const encontrado = cumple(e, a.problema, a.sexo);
+      const encontrado = dx.find((d) => d.frente.includes(e.nombre));
       if (!encontrado) continue;
       const clave = `${e.nombre}|${a.clave}`;
       if (vistos.has(clave)) continue;
@@ -387,6 +636,7 @@ export function calcularFrente(atenciones: AtencionC2[]): CasoFrente[] {
       casos.push({
         orden: aaaammdd(a.fecha),
         caso: {
+          id: clave,
           evento: e.nombre,
           fecha: formatearFecha(a.fecha),
           dni: a.dni,
@@ -396,7 +646,7 @@ export function calcularFrente(atenciones: AtencionC2[]): CasoFrente[] {
           domicilio: a.domicilio,
           distrito: a.localidad,
           departamento: a.departamento,
-          diagnostico: encontrado,
+          diagnostico: encontrado.texto,
         },
       });
     }
@@ -404,10 +654,27 @@ export function calcularFrente(atenciones: AtencionC2[]): CasoFrente[] {
   return casos.sort((x, y) => x.orden - y.orden).map((c) => c.caso);
 }
 
+/** Columnas del frente que se pueden corregir a mano (no se guardan: tienen datos de pacientes) */
+export const CAMPOS_FRENTE = [
+  'fecha', 'dni', 'paciente', 'sexo', 'edad', 'domicilio', 'distrito', 'departamento', 'evento', 'observaciones',
+] as const;
+export type CampoFrente = (typeof CAMPOS_FRENTE)[number];
+
+/** Correcciones del frente: id del caso -> campo -> valor. Solo en memoria. */
+export type CorreccionesFrente = Record<string, Partial<Record<CampoFrente, string>>>;
+
+export interface CasoFrenteCorregido extends CasoFrente {
+  observaciones?: string;
+}
+
+export function corregirFrente(casos: CasoFrente[], c: CorreccionesFrente): CasoFrenteCorregido[] {
+  return casos.map((caso) => ({ ...caso, observaciones: '', ...(c[caso.id] ?? {}) }));
+}
+
 /** Separa el listado en hojas del formulario */
-export function hojasFrente(casos: CasoFrente[], porHoja = 20): CasoFrente[][] {
+export function hojasFrente<T>(casos: T[], porHoja = 20): T[][] {
   if (casos.length === 0) return [[]];
-  const hojas: CasoFrente[][] = [];
+  const hojas: T[][] = [];
   for (let i = 0; i < casos.length; i += porHoja) hojas.push(casos.slice(i, i + porHoja));
   return hojas;
 }
@@ -428,7 +695,8 @@ type Celda = string | number;
 
 const REFERENCIAS_DORSO = [
   'Dorso del C-2: casos de la semana por patología y grupo de edad. Cada paciente cuenta una vez por patología.',
-  'La patología sale de las palabras de "Problemas de salud" de HSI. Revisá en la app qué diagnósticos se contaron en cada fila.',
+  'La patología sale de las palabras de "Problemas de salud" de HSI (con abreviaturas y códigos CIE-10). Revisá en la app los diagnósticos "A revisar".',
+  'Los números corregidos a mano reemplazan a los calculados.',
   'Edad: años cumplidos el día de la atención. s/esp. = sin fecha de nacimiento válida.',
   'Secreción genital: "en mujeres" solo cuenta Mujer cis y "en varones" solo Varón cis.',
   'I.R.A. internada (IRAG): HSI no informa internación; solo cuenta si el diagnóstico lo dice.',
@@ -572,14 +840,14 @@ export const ENO_SEMANAL: GrupoEno[][] = [
   ],
 ];
 
-export function filasFrente(s: SemanaEpi, d: DatosC2, casos: CasoFrente[]): Celda[][] {
+export function filasFrente(s: SemanaEpi, d: DatosC2, casos: CasoFrenteCorregido[]): Celda[][] {
   return [
     ['Informe Epidemiológico Semanal C-2 (Ley Nacional 15.465)'],
     ...encabezado(s, d, '1 de 1'),
     [...COLUMNAS_FRENTE, 'Diagnóstico en HSI'],
     ...casos.map((c) => [
       c.fecha, c.dni, c.paciente, c.sexo, c.edad, c.domicilio, c.distrito, c.departamento,
-      c.evento, '', c.diagnostico,
+      c.evento, c.observaciones ?? '', c.diagnostico,
     ]),
   ];
 }
@@ -589,7 +857,7 @@ export function armarLibroC2(
   semana: SemanaEpi,
   datos: DatosC2,
   dorso: SeccionDorso[],
-  frente: CasoFrente[] | null
+  frente: CasoFrenteCorregido[] | null
 ): import('xlsx').WorkBook {
   const wb = XLSX.utils.book_new();
   const agregar = (filas: Celda[][], refs: string[], nombre: string, anchos: number[]) => {
