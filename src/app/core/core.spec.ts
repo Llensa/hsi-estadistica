@@ -23,6 +23,7 @@ import {
   semanasDisponibles,
 } from './c2';
 import { horasDelMes } from './horario';
+import { horasPorProfesion, profesionDe } from './horas-profesion';
 import { programasDeAtencion } from './programas';
 import { codigoEcografia, codigoRadiologia, contarEstudios } from './imagenes';
 import { leerGuardado, limpiarDatos } from './registros';
@@ -420,5 +421,32 @@ describe('carga horaria', () => {
     const h = horasDelMes([4, 4, 4, 4, 4, 4, 4], '2026-02');
     expect(h.slice(28)).toEqual([0, 0, 0]);
     expect(h.reduce((a, b) => a + b, 0)).toBe(28 * 4);
+  });
+});
+
+describe('horas por profesión (Resumen)', () => {
+  it('reconoce la profesión por el servicio y deja el resto en Médicos', () => {
+    expect(profesionDe('Cirugía General')).toBe('Médicos');
+    expect(profesionDe('Clínica Médica')).toBe('Médicos');
+    expect(profesionDe('Tocoginecología y Obstetricia')).toBe('Médicos');
+    expect(profesionDe('PSICOLOGIA INFANTIL')).toBe('Psicología');
+    expect(profesionDe('Psicopedagogía')).toBe('Psicopedagogía');
+    expect(profesionDe('Fonoaudiología')).toBe('Fonoaudiología');
+    expect(profesionDe('Obstetricia')).toBe('Obstetricia');
+  });
+  it('suma las horas de cada servicio en su profesión, con Médicos primero', () => {
+    const r = horasPorProfesion([
+      { servicio: 'Psicología', valores: { has: 20 } },
+      { servicio: 'Cirugía general', valores: { has: 12, hot: 2 } },
+      { servicio: 'Pediatría', valores: { has: 30.5 } },
+      { servicio: 'Fonoaudiología', valores: {} },
+    ]);
+    expect(r.profesiones.map((p) => [p.profesion, p.asistenciales])).toEqual([
+      ['Médicos', 42.5],
+      ['Fonoaudiología', 0],
+      ['Psicología', 20],
+    ]);
+    expect(r.profesiones[0].servicios.map((s) => s.servicio)).toEqual(['Cirugía general', 'Pediatría']);
+    expect([r.asistenciales, r.otras]).toEqual([62.5, 2]);
   });
 });

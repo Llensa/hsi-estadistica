@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Estado } from '../core/estado';
 import { Formularios } from '../core/formularios';
+import { horasPorProfesion } from '../core/horas-profesion';
 import { Registros } from '../core/registros';
 import { BarraFormulario } from './barra-formulario';
 import { FILAS_POR_HOJA, HojaResumen } from './hoja-resumen';
@@ -16,6 +17,44 @@ import { FILAS_POR_HOJA, HojaResumen } from './hoja-resumen';
       descripcion="Una fila por servicio. Suma los volcados de todos los profesionales del servicio, incluidas las horas, los programas y las correcciones cargadas a mano en cada volcado. El código de servicio se escribe una vez y queda guardado."
       etiquetaImprimir="Imprimir resumen"
     >
+      @if (horas().profesiones.length > 0) {
+        <section class="rounded-xl border border-slate-200 bg-white p-4 text-sm" aria-labelledby="titulo-horas">
+          <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h3 id="titulo-horas" class="font-semibold text-slate-900">Horas del mes por profesión</h3>
+            <p class="text-slate-600">
+              Total: <strong>{{ h(horas().asistenciales) }} h</strong> asistenciales
+              @if (horas().otras > 0) {
+                · {{ h(horas().otras) }} h otras
+              }
+            </p>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            @for (p of horas().profesiones; track p.profesion) {
+              <div class="rounded-lg border border-slate-200 p-3">
+                <div class="flex items-center justify-between gap-3">
+                  <span class="font-medium text-slate-900">{{ p.profesion }}</span>
+                  <span class="rounded-md bg-teal-700 px-2 py-0.5 font-semibold text-white tabular-nums">{{ h(p.asistenciales) }} h</span>
+                </div>
+                <ul class="mt-2 space-y-1 text-slate-600">
+                  @for (sv of p.servicios; track sv.servicio) {
+                    <li class="flex items-center justify-between gap-3">
+                      <span>{{ sv.servicio }}</span>
+                      <span class="min-w-12 rounded border border-slate-300 px-1.5 text-right tabular-nums text-slate-800">{{ h(sv.asistenciales) }}</span>
+                    </li>
+                  }
+                </ul>
+                @if (p.otras > 0) {
+                  <p class="mt-1 text-xs text-slate-500">Otras horas: {{ h(p.otras) }}</p>
+                }
+              </div>
+            }
+          </div>
+          <p class="mt-3 text-xs text-slate-500">
+            Suma las horas asistenciales del Volcado de cada profesional (carga horaria y correcciones
+            día por día). Se actualiza a medida que cargás horas. No se imprime.
+          </p>
+        </section>
+      }
       @if (sinSexo() > 0) {
         <p class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
           {{ sinSexo() }} {{ sinSexo() === 1 ? 'atención no tiene' : 'atenciones no tienen' }} sexo ni género cis
@@ -76,6 +115,14 @@ export class ModuloResumen {
     for (let i = 0; i < filas.length; i += FILAS_POR_HOJA) hojas.push(filas.slice(i, i + FILAS_POR_HOJA));
     return hojas.length ? hojas : [[]];
   });
+
+  /** Horas cargadas en los volcados, por profesión y servicio */
+  protected readonly horas = computed(() => horasPorProfesion(this.formularios.resumen().filas));
+
+  /** 12 -> '12'; 7.5 -> '7,5' */
+  protected h(n: number): string {
+    return (Math.round(n * 10) / 10).toLocaleString('es-AR');
+  }
 
   protected readonly sinSexo = computed(() => this.formularios.resumen().filas.reduce((a, f) => a + f.sinSexo, 0));
 }
