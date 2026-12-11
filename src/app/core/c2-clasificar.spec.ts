@@ -71,6 +71,9 @@ describe('C-2: clasificación de diagnósticos', () => {
     expect(donde('OMA')).toEqual(['I.R.A. media']);
     expect(donde('FAD')).toEqual(['I.R.A. alta']);
     expect(donde('Crup')).toEqual(['I.R.A. alta']);
+    for (const ivas of ['IVAS', 'Ivas', 'IVA', 'IVRS', 'IRAS', 'CVAS', 'Infección de vía aérea superior']) {
+      expect(donde(ivas)).withContext(ivas).toEqual(['I.R.A. alta']);
+    }
     expect(donde('GEA')).toEqual(['Diarreas']);
     expect(donde('Síndrome diarreico')).toEqual(['Diarreas']);
     expect(donde('Estado gripal')).toEqual(['Enfermedad tipo influenza (ETI)']);
