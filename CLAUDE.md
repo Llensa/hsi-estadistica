@@ -64,8 +64,8 @@ versión en `../respaldo-antes-de-limpieza-2026-12-05`.
 - Horas asistenciales del Volcado: salen de la carga horaria semanal del profesional (se guarda sin mes)
   y se corrigen día por día.
 - Lo calculado (HSI u horario) se muestra en verde; lo escrito a mano manda. Borrar lo escrito vuelve al cálculo.
-- Filas del Resumen (`horas-profesion.ts`): Medicina de familia (incluye medicina general), Pediatría y
-  Clínica médica van aparte; el resto de los médicos (cirugía, traumatología...) va en "Médico",
+- Filas del Resumen (`horas-profesion.ts`): Medicina de familia, Pediatría y Clínica médica van aparte;
+  el resto de los médicos (medicina general, cirugía, traumatología...) va en "Médico",
   separado en matutino y vespertino según el turno marcado en su Volcado. Otras profesiones
   (psicología, fonoaudiología...) van con su especialidad. El recuadro de horas suma por profesión.
 - Programa Sumar no es obra social: se cuenta aparte en Obras sociales.

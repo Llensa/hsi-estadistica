@@ -40,7 +40,8 @@ export const MEDICO = 'Médico';
 
 /** Especialidades médicas que tienen fila propia en el Resumen (pedido de Juan, dic. 2026) */
 const FILAS_PROPIAS: { fila: string; claves: string[] }[] = [
-  { fila: 'Medicina de familia', claves: ['familia', 'medicina general', 'medico general', 'generalista'] },
+  // Solo familia: medicina general va en 'Médico' (Juan, dic. 2026). 'General y familiar' es de familia.
+  { fila: 'Medicina de familia', claves: ['familia', 'familiar'] },
   { fila: 'Pediatría', claves: ['pediatr'] },
   { fila: 'Clínica médica', claves: ['clinica medica', 'medico clinico', 'medicina clinica'] },
 ];
@@ -55,8 +56,8 @@ export function esMedicoGeneral(servicio: string): boolean {
 /**
  * Fila del Resumen Estadístico Mensual para un servicio de HSI.
  * - Otras profesiones (psicología, fonoaudiología...): la especialidad tal cual.
- * - Medicina de familia/general, pediatría y clínica médica: fila propia.
- * - El resto de los médicos (cirugía, traumatología, cardiología...): 'Médico', separado
+ * - Medicina de familia, pediatría y clínica médica: fila propia.
+ * - El resto de los médicos (medicina general, cirugía, traumatología...): 'Médico', separado
  *   en matutino y vespertino según el turno marcado en el Volcado.
  */
 export function filaResumenDe(servicio: string, turno: Turno | '' = ''): string {

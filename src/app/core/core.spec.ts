@@ -435,7 +435,12 @@ describe('horas por profesión (Resumen)', () => {
     expect(profesionDe('Obstetricia')).toBe('Obstetricia');
   });
   it('agrupa las filas del Resumen: tres especialidades aparte y el resto de los médicos por turno', () => {
-    expect(filaResumenDe('Medicina General y Familiar')).toBe('Medicina de familia');
+    expect(filaResumenDe('Medicina Familiar')).toBe('Medicina de familia');
+    expect(filaResumenDe('Medicina de Familia')).toBe('Medicina de familia');
+    expect(filaResumenDe('Medicina General', 'matutino')).toBe('Médico matutino');
+    expect(filaResumenDe('Médico generalista', 'vespertino')).toBe('Médico vespertino');
+    expect(esMedicoGeneral('Medicina General')).toBeTrue();
+    expect(esMedicoGeneral('Medicina de Familia')).toBeFalse();
     expect(filaResumenDe('PEDIATRIA')).toBe('Pediatría');
     expect(filaResumenDe('Clínica Médica, Cardiología')).toBe('Clínica médica');
     expect(filaResumenDe('Cirugía general', 'matutino')).toBe('Médico matutino');
