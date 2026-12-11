@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { Estado } from '../core/estado';
 import { Formularios, type Volcado } from '../core/formularios';
 import { DIAS_SEMANA } from '../core/horario';
+import { esMedicoGeneral, type Turno } from '../core/horas-profesion';
 import { QuitarReportes } from '../core/quitar';
 import { Registros } from '../core/registros';
 import { AvisosReporte } from './avisos-reporte';
@@ -94,6 +95,27 @@ const CAMPO =
                 </div>
               </div>
             </div>
+            @if (pideTurno()) {
+              <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Turno">
+                <span class="text-slate-700">Turno:</span>
+                @for (t of turnos; track t.id) {
+                  <button
+                    type="button"
+                    (click)="elegirTurno(t.id)"
+                    [attr.aria-pressed]="turno() === t.id"
+                    [class]="
+                      'rounded-md border px-3 py-1 font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ' +
+                      (turno() === t.id ? 'border-teal-700 bg-teal-700 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50')
+                    "
+                  >
+                    {{ t.etiqueta }}
+                  </button>
+                }
+                @if (!turno()) {
+                  <span class="text-amber-800">Marcalo: en el Resumen los médicos van separados por turno.</span>
+                }
+              </div>
+            }
             <p class="text-slate-600">
               Semana: <strong>{{ horasSemana() }} h</strong> · Mes: <strong>{{ v.total['has'] || 0 }} h</strong>
               ({{ diasConHoras() }} días). El horario queda guardado para los próximos meses; feriados y
@@ -165,6 +187,28 @@ export class ModuloVolcado {
       this.estado.departamentos()[0] ||
       ''
   );
+
+  protected readonly turnos: { id: Turno; etiqueta: string }[] = [
+    { id: 'matutino', etiqueta: 'Matutino' },
+    { id: 'vespertino', etiqueta: 'Vespertino' },
+  ];
+
+  /** Solo los médicos que van a la fila 'Médico' del Resumen se separan por turno */
+  protected readonly pideTurno = computed(() => {
+    const a = this.actual();
+    return !!a && esMedicoGeneral(a.servicio);
+  });
+
+  protected readonly turno = computed(() => {
+    const a = this.actual();
+    return a ? this.formularios.turnoDe(a) : '';
+  });
+
+  /** Tocar el turno marcado lo desmarca */
+  protected elegirTurno(t: Turno): void {
+    const a = this.actual();
+    if (a) this.registros.set(a.alcanceHorario, 'turno', this.turno() === t ? '' : t);
+  }
 
   protected readonly horasSemana = computed(() =>
     DIAS_SEMANA.reduce((a, d) => a + this.horas(d.n), 0)

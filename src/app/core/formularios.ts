@@ -2,6 +2,7 @@ import { Injectable, computed, inject, type Signal } from '@angular/core';
 import { procesarPacientes } from './calculos';
 import { Estado } from './estado';
 import { horasDelMes } from './horario';
+import { esMedicoGeneral, filaResumenDe, type Turno } from './horas-profesion';
 import { contarEstudios } from './imagenes';
 import { filasDelMes, servicioDe } from './periodo';
 import { Registros } from './registros';
@@ -185,11 +186,26 @@ export class Formularios {
   /** Ecografías y radiografías del mes que trae HSI (solo conteos) */
   readonly estudios = computed(() => contarEstudios(this.reportesDelMes(), this.registros.periodo()));
 
+  /** Médicos de la fila 'Médico' que todavía no tienen turno marcado */
+  readonly medicosSinTurno = computed(() =>
+    this.volcados()
+      .filter((v) => esMedicoGeneral(v.servicio) && !this.turnoDe(v))
+      .map((v) => v.reporte.profesional)
+  );
+
+  /** Turno marcado en el Volcado (se guarda con la carga horaria, sin mes) */
+  turnoDe(v: Volcado): Turno | '' {
+    const t = this.registros.get(v.alcanceHorario, 'turno');
+    return t === 'matutino' || t === 'vespertino' ? t : '';
+  }
+
   /** Resumen Estadístico Mensual: una fila por servicio */
   readonly resumen = computed(() => {
+    // Los médicos que no son de familia, pediatras ni clínicos van juntos en 'Médico', por turno
     const porServicio = new Map<string, Volcado[]>();
     for (const v of this.volcados()) {
-      porServicio.set(v.servicio, [...(porServicio.get(v.servicio) ?? []), v]);
+      const fila = filaResumenDe(v.servicio, this.turnoDe(v));
+      porServicio.set(fila, [...(porServicio.get(fila) ?? []), v]);
     }
     const filas = [...porServicio.entries()]
       .sort(([a], [b]) => a.localeCompare(b, 'es'))

@@ -22,15 +22,49 @@ const PROFESIONES: { nombre: string; claves: string[] }[] = [
   { nombre: 'Terapia ocupacional', claves: ['terapia ocupacional'] },
 ];
 
-/** Cirujanos: cuentan como Médicos, sin renglón propio en el recuadro (pedido de Juan, dic. 2026) */
-export const esCirugia = (servicio: string): boolean => normClave(servicio).includes('cirug');
-
 /** 'Psicología Infantil' -> 'Psicología'; 'Cirugía general' -> 'Médicos' */
 export function profesionDe(servicio: string): string {
-  const s = normClave(servicio);
+  const s = normClave(primeraEspecialidad(servicio));
   // 'Tocoginecología y obstetricia' es de médicos
   if (s.includes('tocoginecolog') || s.includes('ginecolog')) return MEDICOS;
   return PROFESIONES.find((p) => p.claves.some((c) => s.includes(c)))?.nombre ?? MEDICOS;
+}
+
+/** HSI junta las especialidades de un profesional con coma: se usa la primera */
+const primeraEspecialidad = (servicio: string): string => servicio.split(',')[0];
+
+export type Turno = 'matutino' | 'vespertino';
+
+/** Fila del Resumen para los médicos que no son de familia, pediatras ni clínicos */
+export const MEDICO = 'Médico';
+
+/** Especialidades médicas que tienen fila propia en el Resumen (pedido de Juan, dic. 2026) */
+const FILAS_PROPIAS: { fila: string; claves: string[] }[] = [
+  { fila: 'Medicina de familia', claves: ['familia', 'medicina general', 'medico general', 'generalista'] },
+  { fila: 'Pediatría', claves: ['pediatr'] },
+  { fila: 'Clínica médica', claves: ['clinica medica', 'medico clinico', 'medicina clinica'] },
+];
+
+/** ¿El servicio va a la fila 'Médico' (y por eso se separa por turno)? */
+export function esMedicoGeneral(servicio: string): boolean {
+  if (profesionDe(servicio) !== MEDICOS) return false;
+  const s = normClave(primeraEspecialidad(servicio));
+  return !FILAS_PROPIAS.some((f) => f.claves.some((c) => s.includes(c)));
+}
+
+/**
+ * Fila del Resumen Estadístico Mensual para un servicio de HSI.
+ * - Otras profesiones (psicología, fonoaudiología...): la especialidad tal cual.
+ * - Medicina de familia/general, pediatría y clínica médica: fila propia.
+ * - El resto de los médicos (cirugía, traumatología, cardiología...): 'Médico', separado
+ *   en matutino y vespertino según el turno marcado en el Volcado.
+ */
+export function filaResumenDe(servicio: string, turno: Turno | '' = ''): string {
+  if (profesionDe(servicio) !== MEDICOS) return servicio;
+  const s = normClave(primeraEspecialidad(servicio));
+  const propia = FILAS_PROPIAS.find((f) => f.claves.some((c) => s.includes(c)));
+  if (propia) return propia.fila;
+  return turno ? `${MEDICO} ${turno}` : MEDICO;
 }
 
 export interface HorasServicio {
@@ -43,14 +77,12 @@ export interface HorasServicio {
 
 export interface HorasProfesion extends HorasServicio {
   profesion: string;
-  /** Renglones del recuadro (los de cirugía no van: suman solo en el total de Médicos) */
+  /** Renglones del recuadro: las filas del Resumen de esa profesión */
   servicios: HorasServicio[];
-  /** Horas de cirujanos incluidas en el total de Médicos */
-  cirugia: number;
 }
 
 /**
- * @param filas una por servicio, con 'has' (asistenciales) y 'hot' (otras) del Resumen
+ * @param filas las del Resumen (una por fila), con 'has' (asistenciales) y 'hot' (otras)
  * @returns Médicos primero, después el resto por nombre
  */
 export function horasPorProfesion(
@@ -65,13 +97,11 @@ export function horasPorProfesion(
       asistenciales: 0,
       otras: 0,
       servicios: [],
-      cirugia: 0,
     };
     porProfesion.set(profesion, p);
     const asistenciales = f.valores['has'] ?? 0;
     const otras = f.valores['hot'] ?? 0;
-    if (esCirugia(f.servicio)) p.cirugia += asistenciales;
-    else p.servicios.push({ servicio: f.servicio, asistenciales, otras });
+    p.servicios.push({ servicio: f.servicio, asistenciales, otras });
     p.asistenciales += asistenciales;
     p.otras += otras;
   }

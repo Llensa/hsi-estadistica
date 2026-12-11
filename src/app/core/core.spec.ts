@@ -23,7 +23,7 @@ import {
   semanasDisponibles,
 } from './c2';
 import { horasDelMes } from './horario';
-import { horasPorProfesion, profesionDe } from './horas-profesion';
+import { esMedicoGeneral, filaResumenDe, horasPorProfesion, profesionDe } from './horas-profesion';
 import { programasDeAtencion } from './programas';
 import { codigoEcografia, codigoRadiologia, contarEstudios } from './imagenes';
 import { leerGuardado, limpiarDatos } from './registros';
@@ -434,10 +434,22 @@ describe('horas por profesión (Resumen)', () => {
     expect(profesionDe('Fonoaudiología')).toBe('Fonoaudiología');
     expect(profesionDe('Obstetricia')).toBe('Obstetricia');
   });
-  it('suma las horas de cada servicio en su profesión, con Médicos primero', () => {
+  it('agrupa las filas del Resumen: tres especialidades aparte y el resto de los médicos por turno', () => {
+    expect(filaResumenDe('Medicina General y Familiar')).toBe('Medicina de familia');
+    expect(filaResumenDe('PEDIATRIA')).toBe('Pediatría');
+    expect(filaResumenDe('Clínica Médica, Cardiología')).toBe('Clínica médica');
+    expect(filaResumenDe('Cirugía general', 'matutino')).toBe('Médico matutino');
+    expect(filaResumenDe('Traumatología', 'vespertino')).toBe('Médico vespertino');
+    expect(filaResumenDe('Cirugía general')).toBe('Médico');
+    expect(filaResumenDe('Psicología', 'matutino')).toBe('Psicología');
+    expect(esMedicoGeneral('Cirugía general')).toBeTrue();
+    expect(esMedicoGeneral('Pediatría')).toBeFalse();
+    expect(esMedicoGeneral('Fonoaudiología')).toBeFalse();
+  });
+  it('suma las horas de cada fila en su profesión, con Médicos primero', () => {
     const r = horasPorProfesion([
       { servicio: 'Psicología', valores: { has: 20 } },
-      { servicio: 'Cirugía general', valores: { has: 12, hot: 2 } },
+      { servicio: 'Médico matutino', valores: { has: 12, hot: 2 } },
       { servicio: 'Pediatría', valores: { has: 30.5 } },
       { servicio: 'Fonoaudiología', valores: {} },
     ]);
@@ -446,9 +458,7 @@ describe('horas por profesión (Resumen)', () => {
       ['Fonoaudiología', 0],
       ['Psicología', 20],
     ]);
-    // Cirugía suma en Médicos pero sin renglón propio
-    expect(r.profesiones[0].servicios.map((s) => s.servicio)).toEqual(['Pediatría']);
-    expect(r.profesiones[0].cirugia).toBe(12);
+    expect(r.profesiones[0].servicios.map((s) => s.servicio)).toEqual(['Médico matutino', 'Pediatría']);
     expect([r.asistenciales, r.otras]).toEqual([62.5, 2]);
   });
 });

@@ -14,7 +14,7 @@ import { FILAS_POR_HOJA, HojaResumen } from './hoja-resumen';
   template: `
     <app-barra-formulario
       titulo="Resumen Estadístico Mensual de Consultas Ambulatorias"
-      descripcion="Una fila por servicio. Suma los volcados de todos los profesionales del servicio, incluidas las horas, los programas y las correcciones cargadas a mano en cada volcado. El código de servicio se escribe una vez y queda guardado."
+      descripcion="Una fila por servicio. Medicina de familia, Pediatría y Clínica médica van aparte; el resto de los médicos (cirugía, traumatología...) va junto en Médico, separado en matutino y vespertino según el turno marcado en cada Volcado. Las demás profesiones van con su especialidad. Suma los volcados de todos los profesionales del servicio, incluidas las horas, los programas y las correcciones cargadas a mano en cada volcado. El código de servicio se escribe una vez y queda guardado."
       etiquetaImprimir="Imprimir resumen"
     >
       @if (horas().profesiones.length > 0) {
@@ -43,9 +43,6 @@ import { FILAS_POR_HOJA, HojaResumen } from './hoja-resumen';
                     </li>
                   }
                 </ul>
-                @if (p.cirugia > 0) {
-                  <p class="mt-1 text-xs text-slate-500">Incluye {{ h(p.cirugia) }} h de cirujanos.</p>
-                }
                 @if (p.otras > 0) {
                   <p class="mt-1 text-xs text-slate-500">Otras horas: {{ h(p.otras) }}</p>
                 }
@@ -57,6 +54,12 @@ import { FILAS_POR_HOJA, HojaResumen } from './hoja-resumen';
             día por día). Se actualiza a medida que cargás horas. No se imprime.
           </p>
         </section>
+      }
+      @if (formularios.medicosSinTurno().length > 0) {
+        <p class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          Sin turno marcado: {{ formularios.medicosSinTurno().join(', ') }}. Van en la fila "Médico" sin
+          separar; marcá matutino o vespertino en su Volcado.
+        </p>
       }
       @if (sinSexo() > 0) {
         <p class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
