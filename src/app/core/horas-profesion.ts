@@ -22,6 +22,9 @@ const PROFESIONES: { nombre: string; claves: string[] }[] = [
   { nombre: 'Terapia ocupacional', claves: ['terapia ocupacional'] },
 ];
 
+/** Cirujanos: cuentan como Médicos, sin renglón propio en el recuadro (pedido de Juan, dic. 2026) */
+export const esCirugia = (servicio: string): boolean => normClave(servicio).includes('cirug');
+
 /** 'Psicología Infantil' -> 'Psicología'; 'Cirugía general' -> 'Médicos' */
 export function profesionDe(servicio: string): string {
   const s = normClave(servicio);
@@ -40,7 +43,10 @@ export interface HorasServicio {
 
 export interface HorasProfesion extends HorasServicio {
   profesion: string;
+  /** Renglones del recuadro (los de cirugía no van: suman solo en el total de Médicos) */
   servicios: HorasServicio[];
+  /** Horas de cirujanos incluidas en el total de Médicos */
+  cirugia: number;
 }
 
 /**
@@ -59,11 +65,13 @@ export function horasPorProfesion(
       asistenciales: 0,
       otras: 0,
       servicios: [],
+      cirugia: 0,
     };
     porProfesion.set(profesion, p);
     const asistenciales = f.valores['has'] ?? 0;
     const otras = f.valores['hot'] ?? 0;
-    p.servicios.push({ servicio: f.servicio, asistenciales, otras });
+    if (esCirugia(f.servicio)) p.cirugia += asistenciales;
+    else p.servicios.push({ servicio: f.servicio, asistenciales, otras });
     p.asistenciales += asistenciales;
     p.otras += otras;
   }

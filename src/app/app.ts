@@ -3,7 +3,6 @@ import { AvisoResponsabilidad } from './components/aviso-responsabilidad';
 import { DialogoConfirmar } from './components/dialogo-confirmar';
 import { Dropzone } from './components/dropzone';
 import { ModuloC2 } from './components/modulo-c2';
-import { ModuloCarga } from './components/modulo-carga';
 import { ModuloEcografia } from './components/modulo-ecografia';
 import { ModuloObras } from './components/modulo-obras';
 import { ModuloRadiologia } from './components/modulo-radiologia';
@@ -23,7 +22,6 @@ const SOLO_MANUAL = ['ecografia', 'radiologia', 'rrhh'];
     DialogoConfirmar,
     Dropzone,
     ModuloC2,
-    ModuloCarga,
     ModuloEcografia,
     ModuloObras,
     ModuloRadiologia,

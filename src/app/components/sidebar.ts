@@ -115,7 +115,6 @@ export class Sidebar {
   protected readonly formularios: { tipo: FormularioTipo; nombre: string }[] = [
     { tipo: 'resumen', nombre: 'Resumen estadístico mensual' },
     { tipo: 'volcado', nombre: 'Volcado de consultas' },
-    { tipo: 'carga', nombre: 'Carga en el sistema' },
     { tipo: 'obras', nombre: 'Obras sociales' },
     { tipo: 'ecografia', nombre: 'Ecografía' },
     { tipo: 'radiologia', nombre: 'Radiología' },

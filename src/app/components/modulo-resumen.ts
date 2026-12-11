@@ -43,6 +43,9 @@ import { FILAS_POR_HOJA, HojaResumen } from './hoja-resumen';
                     </li>
                   }
                 </ul>
+                @if (p.cirugia > 0) {
+                  <p class="mt-1 text-xs text-slate-500">Incluye {{ h(p.cirugia) }} h de cirujanos.</p>
+                }
                 @if (p.otras > 0) {
                   <p class="mt-1 text-xs text-slate-500">Otras horas: {{ h(p.otras) }}</p>
                 }

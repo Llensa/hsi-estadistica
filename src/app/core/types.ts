@@ -83,7 +83,6 @@ export type Vista =
   | { tipo: 'obras' }
   | { tipo: 'c2' }
   | { tipo: 'resumen' }
-  | { tipo: 'carga' }
   | { tipo: 'ecografia' }
   | { tipo: 'radiologia' }
   | { tipo: 'rrhh' };

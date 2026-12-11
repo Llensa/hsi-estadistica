@@ -446,7 +446,9 @@ describe('horas por profesión (Resumen)', () => {
       ['Fonoaudiología', 0],
       ['Psicología', 20],
     ]);
-    expect(r.profesiones[0].servicios.map((s) => s.servicio)).toEqual(['Cirugía general', 'Pediatría']);
+    // Cirugía suma en Médicos pero sin renglón propio
+    expect(r.profesiones[0].servicios.map((s) => s.servicio)).toEqual(['Pediatría']);
+    expect(r.profesiones[0].cirugia).toBe(12);
     expect([r.asistenciales, r.otras]).toEqual([62.5, 2]);
   });
 });

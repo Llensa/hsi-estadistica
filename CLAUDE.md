@@ -2,10 +2,10 @@
 
 App de escritorio (Electron, sin backend) que lee el Detalle Nominal de Consultorios Externos de HSI
 (o los reportes por profesional) y arma los reportes mensuales: Resumen estadístico mensual, Volcado de
-consultas por profesional, Carga en el sistema, Obras sociales, Ecografía, Radiología, Recursos humanos
+consultas por profesional, Obras sociales, Ecografía, Radiología, Recursos humanos
 y el C-2 (Informe Epidemiológico Semanal).
 Desde dic. 2026 ya no hay "Ver General" (planilla consolidada y formulario 2.1), ni planilla suelta por
-profesional, ni Anexos II, ni Excel general: repetían lo mismo que los formularios. Hay un respaldo de esa
+profesional, ni Anexos II, ni Excel general, ni Carga en el sistema: repetían lo mismo que los formularios. Hay un respaldo de esa
 versión en `../respaldo-antes-de-limpieza-2026-12-05`.
 
 ## Comandos
@@ -64,6 +64,8 @@ versión en `../respaldo-antes-de-limpieza-2026-12-05`.
 - Horas asistenciales del Volcado: salen de la carga horaria semanal del profesional (se guarda sin mes)
   y se corrigen día por día.
 - Lo calculado (HSI u horario) se muestra en verde; lo escrito a mano manda. Borrar lo escrito vuelve al cálculo.
+- Horas por profesión (recuadro del Resumen): la profesión sale del servicio; cirujanos y médicos
+  especialistas en cirugía cuentan como Médicos, sin renglón propio de cirugía.
 - Programa Sumar no es obra social: se cuenta aparte en Obras sociales.
 - N/R: primera atención de cada DNI dentro de la planilla del profesional = N; las siguientes = R.
 - TOTAL CONSULTAS = N + R. Fila T = suma vertical.
