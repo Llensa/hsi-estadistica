@@ -13,10 +13,12 @@ versión en `../respaldo-antes-de-limpieza-2026-12-05`.
 - `npm install`: instalar dependencias
 - `npm start`: servidor de desarrollo en http://localhost:4200
 - `npm run build`: compilación de producción (usala para verificar que no hay errores)
-- `npm test`: tests de `src/app/core` (necesita Chrome, o `CHROME_BIN` apuntando a Edge)
+- `npm test`: tests de `src/app/core` y de las pantallas (`src/app/components/pantallas.spec.ts`)
+  (necesita Chrome, o `CHROME_BIN` apuntando a Edge)
 - `npm run app`: compila y abre la app de escritorio
 - `npm run dist`: genera `release/Estadisticas-medicas.exe` (portable)
 - Archivos de prueba con datos inventados: `ejemplos/`
+- Documentación del trabajo final (SRS y diagramas UML): `docs/`
 
 ## Stack
 

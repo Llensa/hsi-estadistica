@@ -26,7 +26,7 @@ export function avisosDeReporte(r: ReporteProfesional): Aviso[] {
 
   if (r.periodos.length > 1) {
     avisos.push({
-      texto: `El archivo tiene atenciones de varios meses (${r.periodos.map(formatearPeriodo).join(', ')}). Los días de distintos meses se suman en la misma fila.`,
+      texto: `El archivo tiene atenciones de varios meses (${r.periodos.map(formatearPeriodo).join(', ')}). Cada formulario muestra solo el mes elegido arriba, y las consultas nuevas (N) se cuentan dentro de ese mes.`,
     });
   }
 

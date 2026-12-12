@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal, type WritableSignal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked, type WritableSignal } from '@angular/core';
 import { normClave } from './columnas';
 import { Estado } from './estado';
 
@@ -140,6 +140,14 @@ export class Registros {
     effect(() => {
       const e = this.estado.establecimiento();
       if (e && this.cargado) this.set('general', 'ultimoCaps', normClave(e).replace(/ /g, '-'));
+    });
+    // Al cargar archivos de otro mes, los formularios pasan al último mes de los archivos.
+    // Antes quedaba el mes de la vez anterior y los formularios se veían vacíos.
+    effect(() => {
+      const meses = this.estado.periodos();
+      untracked(() => {
+        if (this.cargado && meses.length && !meses.includes(this.periodoElegido())) this.periodoElegido.set('');
+      });
     });
     effect(() => {
       const periodo = this.periodoElegido();
