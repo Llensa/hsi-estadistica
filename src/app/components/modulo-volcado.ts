@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { Estado } from '../core/estado';
 import { Formularios, type Volcado } from '../core/formularios';
 import { DIAS_SEMANA } from '../core/horario';
-import { esMedicoGeneral, type Turno } from '../core/horas-profesion';
+import { tieneVespertino, type Turno } from '../core/infosalud';
 import { QuitarReportes } from '../core/quitar';
 import { Registros } from '../core/registros';
 import { AvisosReporte } from './avisos-reporte';
@@ -112,7 +112,7 @@ const CAMPO =
                   </button>
                 }
                 @if (!turno()) {
-                  <span class="text-amber-800">Marcalo: en el Resumen los médicos van separados por turno.</span>
+                  <span class="text-amber-800">Marcalo: InfoSalud separa este servicio en mañana y tarde.</span>
                 }
               </div>
             }
@@ -177,12 +177,12 @@ export class ModuloVolcado {
   });
 
   protected readonly establecimiento = computed(
-    () => this.registros.get('general', 'establecimiento') || this.actual()?.reporte.establecimiento || ''
+    () => this.registros.get(this.registros.general(), 'establecimiento') || this.actual()?.reporte.establecimiento || ''
   );
 
   protected readonly departamento = computed(
     () =>
-      this.registros.get('general', 'departamento') ||
+      this.registros.get(this.registros.general(), 'departamento') ||
       this.actual()?.reporte.departamento ||
       this.estado.departamentos()[0] ||
       ''
@@ -193,10 +193,10 @@ export class ModuloVolcado {
     { id: 'vespertino', etiqueta: 'Vespertino' },
   ];
 
-  /** Solo los médicos que van a la fila 'Médico' del Resumen se separan por turno */
+  /** Solo los servicios que InfoSalud separa en mañana y tarde (código vespertino) piden turno */
   protected readonly pideTurno = computed(() => {
     const a = this.actual();
-    return !!a && esMedicoGeneral(a.servicio);
+    return !!a && tieneVespertino(a.servicio, this.formularios.unidadDe(a.reporte));
   });
 
   protected readonly turno = computed(() => {

@@ -50,7 +50,7 @@ const MESES = [
         <span class="font-medium text-slate-700">Establecimiento</span>
         <input
           [value]="establecimiento()"
-          (input)="registros.set('general', 'establecimiento', $any($event.target).value)"
+          (input)="registros.set(registros.general(), 'establecimiento', $any($event.target).value)"
           class="rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
         />
       </label>
@@ -58,7 +58,7 @@ const MESES = [
         <span class="font-medium text-slate-700">Departamento</span>
         <input
           [value]="departamento()"
-          (input)="registros.set('general', 'departamento', $any($event.target).value)"
+          (input)="registros.set(registros.general(), 'departamento', $any($event.target).value)"
           class="rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
         />
       </label>
@@ -108,12 +108,12 @@ export class BarraFormulario {
 
   protected readonly mes = computed(() => String(Number(this.registros.periodo().slice(5, 7))));
   protected readonly establecimiento = computed(
-    () => this.registros.get('general', 'establecimiento') || this.estado.establecimientos()[0] || ''
+    () => this.registros.get(this.registros.general(), 'establecimiento') || this.estado.establecimiento() || ''
   );
 
   /** Lo escrito a mano o, si no, el municipio que trae HSI */
   protected readonly departamento = computed(
-    () => this.registros.get('general', 'departamento') || this.estado.departamentos()[0] || ''
+    () => this.registros.get(this.registros.general(), 'departamento') || this.estado.departamentos()[0] || ''
   );
 
   protected cambiarMes(m: string): void {

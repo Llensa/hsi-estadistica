@@ -4,6 +4,7 @@ import { DialogoConfirmar } from './components/dialogo-confirmar';
 import { Dropzone } from './components/dropzone';
 import { ModuloC2 } from './components/modulo-c2';
 import { ModuloEcografia } from './components/modulo-ecografia';
+import { ModuloLaboratorio } from './components/modulo-laboratorio';
 import { ModuloObras } from './components/modulo-obras';
 import { ModuloRadiologia } from './components/modulo-radiologia';
 import { ModuloResumen } from './components/modulo-resumen';
@@ -13,7 +14,7 @@ import { Sidebar } from './components/sidebar';
 import { Estado } from './core/estado';
 
 /** Formularios que se pueden completar a mano aunque no haya archivos de HSI */
-const SOLO_MANUAL = ['ecografia', 'radiologia', 'rrhh'];
+const SOLO_MANUAL = ['ecografia', 'radiologia', 'laboratorio', 'rrhh'];
 
 @Component({
   selector: 'app-root',
@@ -23,6 +24,7 @@ const SOLO_MANUAL = ['ecografia', 'radiologia', 'rrhh'];
     Dropzone,
     ModuloC2,
     ModuloEcografia,
+    ModuloLaboratorio,
     ModuloObras,
     ModuloRadiologia,
     ModuloResumen,

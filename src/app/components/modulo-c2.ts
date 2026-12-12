@@ -182,7 +182,7 @@ export class ModuloC2 {
   protected readonly ocupado = signal<'' | 'pdf' | 'excel'>('');
   protected readonly error = signal('');
 
-  private readonly atenciones = computed(() => atencionesC2(this.estado.reportesProfesionales()));
+  private readonly atenciones = computed(() => atencionesC2(this.estado.reportes()));
 
   private readonly disponibles = computed(() => semanasDisponibles(this.atenciones()));
 
@@ -209,7 +209,7 @@ export class ModuloC2 {
   private readonly diccionario = computed(() => this.registros.todo(ALCANCE_DICCIONARIO_C2));
 
   /** Las correcciones del dorso se guardan por semana */
-  protected readonly alcanceDorso = computed(() => `c2-dorso|${this.claveElegida()}`);
+  protected readonly alcanceDorso = computed(() => this.registros.delCaps(`c2-dorso|${this.claveElegida()}`));
 
   protected readonly dorsoCalculado = computed(() => calcularDorso(this.deLaSemana(), this.diccionario()));
   protected readonly dorso = computed(() =>

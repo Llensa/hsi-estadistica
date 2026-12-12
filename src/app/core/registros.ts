@@ -1,4 +1,5 @@
 import { Injectable, computed, effect, inject, signal, type WritableSignal } from '@angular/core';
+import { normClave } from './columnas';
 import { Estado } from './estado';
 
 /**
@@ -9,8 +10,9 @@ import { Estado } from './estado';
  * Se guardan solos en esta PC (en la app de escritorio, en un archivo de la carpeta de
  * datos del programa) y además se puede bajar o cargar un respaldo.
  *
- * Alcance: 'formulario|AAAA-MM' para datos del mes, o 'formulario' para datos fijos
- * (por ejemplo el código de cada servicio).
+ * Alcance: 'formulario|AAAA-MM|caps' para datos del mes, 'formulario|caps' para datos fijos de un
+ * CAPS (horario, encabezado) o 'formulario' para datos de todos (por ejemplo el código de cada servicio).
+ * Lo guardado antes de separar por CAPS (dic. 2026) no tiene '|caps'.
  */
 export type Datos = Record<string, Record<string, string>>;
 
@@ -134,6 +136,11 @@ export class Registros {
 
   constructor() {
     void this.cargar();
+    // Se recuerda el último CAPS para los formularios que se llenan sin archivos
+    effect(() => {
+      const e = this.estado.establecimiento();
+      if (e && this.cargado) this.set('general', 'ultimoCaps', normClave(e).replace(/ /g, '-'));
+    });
     effect(() => {
       const periodo = this.periodoElegido();
       const datos = this.datos();
@@ -171,10 +178,28 @@ export class Registros {
     }
   }
 
-  /** Alcance del mes actual para un formulario */
-  delMes(formulario: string): string {
-    return `${formulario}|${this.periodo()}`;
+  /**
+   * CAPS de los formularios, para separar lo escrito a mano: el de los archivos cargados o, sin
+   * archivos (Ecografía, Radiología y RRHH se pueden llenar igual), el último que se usó.
+   */
+  readonly caps = computed(() => {
+    const e = this.estado.establecimiento();
+    return e ? normClave(e).replace(/ /g, '-') : this.get('general', 'ultimoCaps');
+  });
+
+  /** Alcance de un CAPS */
+  delCaps(alcance: string): string {
+    const caps = this.caps();
+    return caps ? `${alcance}|${caps}` : alcance;
   }
+
+  /** Alcance del mes actual para un formulario (del CAPS elegido) */
+  delMes(formulario: string): string {
+    return this.delCaps(`${formulario}|${this.periodo()}`);
+  }
+
+  /** Datos generales del CAPS (nombre del establecimiento, departamento) */
+  readonly general = computed(() => this.delCaps('general'));
 
   /** Todo lo cargado en un alcance (campo -> valor) */
   todo(alcance: string): Record<string, string> {

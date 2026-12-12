@@ -14,7 +14,7 @@ import { FILAS_POR_HOJA, HojaResumen } from './hoja-resumen';
   template: `
     <app-barra-formulario
       titulo="Resumen Estadístico Mensual de Consultas Ambulatorias"
-      descripcion="Una fila por servicio. Medicina de familia, Pediatría y Clínica médica van aparte; el resto de los médicos (cirugía, traumatología...) va junto en Médico, separado en matutino y vespertino según el turno marcado en cada Volcado. Las demás profesiones van con su especialidad. Suma los volcados de todos los profesionales del servicio, incluidas las horas, los programas y las correcciones cargadas a mano en cada volcado. El código de servicio se escribe una vez y queda guardado."
+      descripcion="Una fila por servicio y especificación de InfoSalud, con su código (por ejemplo 99-3 Medicina de familia, 199-50 Pediatría vespertina). La mañana o la tarde sale del turno marcado en cada Volcado. Cada profesional va por su especialidad; si es general (Médico, Salud pública, Emergentología...), por el servicio donde atiende en HSI (Unidad jerárquica). Enfermería, odontología, laboratorio e imágenes no van. Suma los volcados de todos los profesionales del servicio, incluidas las horas, los programas y las correcciones cargadas a mano en cada volcado. El código se puede corregir y la corrección queda guardada."
       etiquetaImprimir="Imprimir resumen"
     >
       @if (horas().profesiones.length > 0) {
@@ -55,10 +55,26 @@ import { FILAS_POR_HOJA, HojaResumen } from './hoja-resumen';
           </p>
         </section>
       }
-      @if (formularios.medicosSinTurno().length > 0) {
+      @if (formularios.sinTurno().length > 0) {
         <p class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          Sin turno marcado: {{ formularios.medicosSinTurno().join(', ') }}. Van en la fila "Médico" sin
-          separar; marcá matutino o vespertino en su Volcado.
+          Sin turno marcado: {{ formularios.sinTurno().join(', ') }}. Por ahora van en el código de la
+          mañana; si atienden a la tarde, marcá Vespertino en su Volcado.
+        </p>
+      }
+      @if (formularios.resumen().afuera.length > 0) {
+        <p class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+          No van en el Resumen porque no son consultorios externos de InfoSalud:
+          @for (x of formularios.resumen().afuera; track x.servicio; let ultimo = $last) {
+            {{ x.servicio }} ({{ x.profesionales }} {{ x.profesionales === 1 ? 'profesional' : 'profesionales' }}){{ ultimo ? '.' : ',' }}
+          }
+          Sus volcados siguen disponibles.
+        </p>
+      }
+      @if (formularios.resumen().sinServicio.length > 0) {
+        <p class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          No se sabe en qué servicio cargar a: {{ formularios.resumen().sinServicio.join(', ') }}.
+          Su especialidad es general y HSI no dice la Unidad jerárquica, así que no está en el Resumen.
+          Cargá la unidad en HSI o avisá a qué servicio va.
         </p>
       }
       @if (sinSexo() > 0) {
@@ -106,12 +122,12 @@ export class ModuloResumen {
   protected readonly formularios = inject(Formularios);
 
   protected readonly establecimiento = computed(
-    () => this.registros.get('general', 'establecimiento') || this.estado.establecimientos()[0] || ''
+    () => this.registros.get(this.registros.general(), 'establecimiento') || this.estado.establecimiento() || ''
   );
 
   /** Lo escrito a mano o, si no, el municipio que trae HSI */
   protected readonly departamento = computed(
-    () => this.registros.get('general', 'departamento') || this.estado.departamentos()[0] || ''
+    () => this.registros.get(this.registros.general(), 'departamento') || this.estado.departamentos()[0] || ''
   );
 
   /** Si hay más servicios de los que entran, sigue en otra hoja */

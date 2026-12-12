@@ -2,7 +2,7 @@
 
 App de escritorio (Electron, sin backend) que lee el Detalle Nominal de Consultorios Externos de HSI
 (o los reportes por profesional) y arma los reportes mensuales: Resumen estadístico mensual, Volcado de
-consultas por profesional, Obras sociales, Ecografía, Radiología, Recursos humanos
+consultas por profesional, Obras sociales, Ecografía, Radiología, Laboratorio, Recursos humanos
 y el C-2 (Informe Epidemiológico Semanal).
 Desde dic. 2026 ya no hay "Ver General" (planilla consolidada y formulario 2.1), ni planilla suelta por
 profesional, ni Anexos II, ni Excel general, ni Carga en el sistema: repetían lo mismo que los formularios. Hay un respaldo de esa
@@ -36,7 +36,9 @@ versión en `../respaldo-antes-de-limpieza-2026-12-05`.
   - `programas.ts`: programas reconocidos en los textos de HSI (crecimiento, desnutrición, lactancia,
     embarazo con trimestre, puérpera, anticoncepción)
   - `horario.ts`: carga horaria semanal -> horas de cada día del mes
+  - `infosalud.ts`: servicios y códigos de InfoSalud -> filas del Resumen y turno
   - `imagenes.ts`: ecografías y radiografías del mes (servicios de imágenes)
+  - `laboratorio.ts`: prestaciones del Resumen Mensual del Laboratorio (Dpto. de Bioquímica)
   - `obras-sociales.ts`: cobertura del mes (obra social, Programa Sumar aparte, sin cobertura)
   - `avisos.ts`: avisos de calidad de datos
   - `busqueda.ts`: filtro de profesionales de la barra lateral
@@ -66,10 +68,32 @@ versión en `../respaldo-antes-de-limpieza-2026-12-05`.
 - Horas asistenciales del Volcado: salen de la carga horaria semanal del profesional (se guarda sin mes)
   y se corrigen día por día.
 - Lo calculado (HSI u horario) se muestra en verde; lo escrito a mano manda. Borrar lo escrito vuelve al cálculo.
-- Filas del Resumen (`horas-profesion.ts`): Medicina de familia, Pediatría y Clínica médica van aparte;
-  el resto de los médicos (medicina general, cirugía, traumatología...) va en "Médico",
-  separado en matutino y vespertino según el turno marcado en su Volcado. Otras profesiones
-  (psicología, fonoaudiología...) van con su especialidad. El recuadro de horas suma por profesión.
+- Filas del Resumen (`infosalud.ts`, criterio de Juan 11-dic-2026): una por servicio y especificación
+  de InfoSalud, con el código completado solo (99-0 Clínica general, 99-3 Medicina de familia,
+  199-0 Pediatría, 41-0 Tocoginecología, 42-42 Obstetricia, 57-0 Psicología...).
+  - En HSI "Especialidad" es el título del profesional y "Unidad jerárquica" el servicio donde atiende.
+    Manda la especialidad si es de la lista ("Medicina general y/o familia" -> 99-3 aunque atienda en
+    Pediatría; "Obstetricia" -> 42 aunque esté en Tocoginecología; psicólogos -> 57 en cualquier unidad).
+    Si es general (Médico, Salud pública, Emergentología, Medicina del trabajo, Cirugía general),
+    manda la unidad: Servicio de Clínica Médica -> 99-0, Servicio de Medicina de Familia -> 99-3.
+  - Si en un CAPS ninguna fila trae la unidad, se usa la del mismo profesional en otro archivo o CAPS.
+    Si no se sabe, no entra en el Resumen y se avisa.
+  - Solo consultorios externos: enfermería, odontología, laboratorio, imágenes/radiología y agente
+    sanitario no van (se avisa cuáles quedaron afuera; sus volcados siguen).
+  - Vespertino (50, o 53 en familia) según el turno marcado en el Volcado; el turno solo se pide en
+    los servicios que InfoSalud separa (clínica, familia, pediatría, tocoginecología, oftalmología,
+    traumatología). Sin marcar va a la mañana, con aviso.
+  - El recuadro de horas suma por profesión (`horas-profesion.ts`).
+- CAPS: cada archivo (o cada establecimiento dentro de un archivo) se separa. Con más de un CAPS
+  cargado hay un selector en la barra lateral y todo (formularios, C-2, lista de profesionales) es del
+  CAPS elegido. Lo escrito a mano se guarda por CAPS (alcance con '|caps', ver `registros.ts`).
+  El mismo profesional en dos CAPS no es un duplicado.
+- Laboratorio (`laboratorio.ts`, planilla del CS N° 76, mayo 2026): propios, recibidos y derivados por
+  prestación, a mano (HSI no trae las prácticas: el motivo dice solo "prueba de laboratorio").
+  Sugerencias en verde: Acto bioquímico propio = atenciones de laboratorio de HSI del mes;
+  Descartable = Acto bioquímico; personas atendidas: cons. ext. = acto propio - urgencia (661200),
+  urgencia = 661200 propios, recibidos = acto recibidos; muestras derivadas = acto derivados.
+  Área, tipo de laboratorio, hospital de derivación y firma se guardan sin mes (por CAPS).
 - Programa Sumar no es obra social: se cuenta aparte en Obras sociales.
 - N/R: primera atención de cada DNI dentro de la planilla del profesional = N; las siguientes = R.
 - TOTAL CONSULTAS = N + R. Fila T = suma vertical.

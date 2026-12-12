@@ -2,7 +2,7 @@ import { Injectable, computed, inject, type Signal } from '@angular/core';
 import { procesarPacientes } from './calculos';
 import { Estado } from './estado';
 import { horasDelMes } from './horario';
-import { esMedicoGeneral, filaResumenDe, type Turno } from './horas-profesion';
+import { filaInfoSalud, noEsConsultorio, tieneVespertino, type FilaInfoSalud, type Turno } from './infosalud';
 import { contarEstudios } from './imagenes';
 import { filasDelMes, servicioDe } from './periodo';
 import { Registros } from './registros';
@@ -106,10 +106,25 @@ export class Formularios {
   private readonly estado = inject(Estado);
   private readonly registros = inject(Registros);
 
-  /** Planillas que tienen atenciones en el mes elegido */
+  /**
+   * Unidad jerárquica de cada planilla. Si en este CAPS ninguna fila la trae, se usa la del mismo
+   * profesional en otro archivo o CAPS (el que atiende en Clínica Médica en un CAPS es clínico en el otro).
+   */
+  private readonly unidades = computed(() => {
+    const todas = this.estado.reportesProfesionales();
+    const porProfesional = new Map<string, string>();
+    for (const r of todas) if (r.unidad && !porProfesional.has(r.claveProfesional)) porProfesional.set(r.claveProfesional, r.unidad);
+    return new Map(todas.map((r) => [r.id, r.unidad || porProfesional.get(r.claveProfesional) || '']));
+  });
+
+  unidadDe(r: ReporteProfesional): string {
+    return this.unidades().get(r.id) ?? r.unidad ?? '';
+  }
+
+  /** Planillas del CAPS elegido que tienen atenciones en el mes */
   readonly reportesDelMes = computed(() => {
     const p = this.registros.periodo();
-    return this.estado.reportesProfesionales().filter((r) => r.periodos.includes(p));
+    return this.estado.reportes().filter((r) => r.periodos.includes(p));
   });
 
   /**
@@ -156,7 +171,7 @@ export class Formularios {
   private armarVolcado(h: DesdeHsi): Volcado {
     const { reporte: r, periodo, auto: autoDias, diasConAtencion, sinSexo, embarazoSinTrimestre } = h;
     const alcance = this.registros.delMes(`volcado:${r.claveProfesional}:${servicioDe(r)}`);
-    const alcanceHorario = `horario:${r.claveProfesional}:${servicioDe(r)}`;
+    const alcanceHorario = this.registros.delCaps(`horario:${r.claveProfesional}:${servicioDe(r)}`);
     const horas = horasDelMes(
       Array.from({ length: 7 }, (_, d) => this.registros.num(alcanceHorario, `d${d}`)),
       periodo
@@ -186,10 +201,10 @@ export class Formularios {
   /** Ecografías y radiografías del mes que trae HSI (solo conteos) */
   readonly estudios = computed(() => contarEstudios(this.reportesDelMes(), this.registros.periodo()));
 
-  /** Médicos de la fila 'Médico' que todavía no tienen turno marcado */
-  readonly medicosSinTurno = computed(() =>
+  /** Profesionales de servicios que InfoSalud separa en mañana y tarde, sin turno marcado */
+  readonly sinTurno = computed(() =>
     this.volcados()
-      .filter((v) => esMedicoGeneral(v.servicio) && !this.turnoDe(v))
+      .filter((v) => tieneVespertino(v.servicio, this.unidadDe(v.reporte)) && !this.turnoDe(v))
       .map((v) => v.reporte.profesional)
   );
 
@@ -199,27 +214,53 @@ export class Formularios {
     return t === 'matutino' || t === 'vespertino' ? t : '';
   }
 
-  /** Resumen Estadístico Mensual: una fila por servicio */
+  /** Resumen Estadístico Mensual: una fila por servicio y especificación de InfoSalud */
   readonly resumen = computed(() => {
-    // Los médicos que no son de familia, pediatras ni clínicos van juntos en 'Médico', por turno
-    const porServicio = new Map<string, Volcado[]>();
+    const porServicio = new Map<string, { info: FilaInfoSalud; lista: Volcado[] }>();
+    /** Los que no son consultorio externo de InfoSalud (enfermería, odontología, laboratorio...) */
+    const fuera: Volcado[] = [];
     for (const v of this.volcados()) {
-      const fila = filaResumenDe(v.servicio, this.turnoDe(v));
-      porServicio.set(fila, [...(porServicio.get(fila) ?? []), v]);
+      const info = filaInfoSalud(v.servicio, this.turnoDe(v), this.unidadDe(v.reporte));
+      if (!info) {
+        fuera.push(v);
+        continue;
+      }
+      const grupo = porServicio.get(info.fila) ?? { info, lista: [] };
+      grupo.lista.push(v);
+      porServicio.set(info.fila, grupo);
     }
-    const filas = [...porServicio.entries()]
-      .sort(([a], [b]) => a.localeCompare(b, 'es'))
-      .map(([servicio, lista]) => {
+    const filas = [...porServicio.values()]
+      .sort((a, b) => a.info.orden - b.info.orden || a.info.fila.localeCompare(b.info.fila, 'es'))
+      .map(({ info, lista }) => {
         const t: Valores = {};
         lista.forEach((v) => sumar(t, v.total));
         t['masc'] = CELDAS_EDAD.filter((c) => c.sexo === 'M').reduce((a, c) => a + (t[c.id] ?? 0), 0);
         t['fem'] = CELDAS_EDAD.filter((c) => c.sexo === 'F').reduce((a, c) => a + (t[c.id] ?? 0), 0);
         t['total'] = (t['N'] ?? 0) + (t['R'] ?? 0);
         const sinSexo = lista.reduce((a, v) => a + v.sinSexo, 0);
-        return { servicio, profesionales: lista.map((v) => v.reporte.profesional), valores: t, sinSexo };
+        return {
+          servicio: info.fila,
+          codigo: info.codigo,
+          profesionales: lista.map((v) => v.reporte.profesional),
+          valores: t,
+          sinSexo,
+        };
       });
     const total: Valores = {};
     filas.forEach((f) => sumar(total, f.valores));
-    return { filas, total };
+    // Para los avisos: especialidad -> profesionales que quedaron afuera
+    const contar = (lista: Volcado[]) => {
+      const m = new Map<string, number>();
+      for (const v of lista) m.set(v.servicio, (m.get(v.servicio) ?? 0) + 1);
+      return [...m].map(([servicio, profesionales]) => ({ servicio, profesionales }));
+    };
+    const noVan = fuera.filter((v) => noEsConsultorio(v.servicio, this.unidadDe(v.reporte)));
+    return {
+      filas,
+      total,
+      afuera: contar(noVan),
+      /** Especialidad general ('Médico') sin unidad jerárquica en HSI: no se sabe a qué servicio va */
+      sinServicio: fuera.filter((v) => !noVan.includes(v)).map((v) => `${v.reporte.profesional} (${v.servicio})`),
+    };
   });
 }
