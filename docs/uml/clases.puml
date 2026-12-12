@@ -1,0 +1,139 @@
+@startuml clases
+!include estilo.iuml
+title Diagrama de clases preliminar - Estadísticas médicas
+hide empty members
+skinparam classAttributeIconSize 0
+
+package "Datos de HSI (solo en memoria)" {
+  class ReporteProfesional <<entidad>> {
+    id: string
+    nombreArchivo: string
+    profesional: string
+    especialidad: string
+    unidad: string
+    establecimiento: string
+    periodos: string[]
+    filas: Fila[]
+    totalAtenciones: number
+  }
+  class DiaStats <<valor>> {
+    dia: number
+    N: number
+    R: number
+    M / F / SinEspecificar: ConteoRangos
+    nuevosNinos: number[3]
+    programas: Map<string, number>
+  }
+  class AtencionC2 <<valor>> {
+    fecha: YMD
+    semana: string
+    clave: string
+    sexo: M | F | ''
+    edad: number
+    problema: string
+  }
+}
+
+package "Lógica (src/app/core)" {
+  class LectorExcel <<servicio>> {
+    +leerArchivo(file): ReporteProfesional[]
+    -buscarEncabezado(hoja)
+    +separarPorEstablecimiento(filas)
+    +agruparPorProfesional(filas)
+  }
+  class Calculos <<módulo>> {
+    +parseFecha(valor): YMD
+    +calcularEdad(nac, at): number
+    +rangoEdad(edad): Rango
+    +normalizarGenero(genero, sexo): Genero
+    +procesarPacientes(filas): ResultadoCalculo
+  }
+  class Estado <<servicio>> {
+    reportesProfesionales: ReporteProfesional[]
+    establecimientoElegido: string
+    vista: Vista
+    +agregarReportes(nuevos): ResultadoAgregar
+    +quitarReporte(id)
+    +quitarArchivo(archivoId)
+    +limpiar()
+    +duplicados(): Map
+  }
+  class Registros <<servicio>> {
+    periodo: string
+    caps: string
+    +get(alcance, campo): string
+    +set(alcance, campo, valor)
+    +numO(alcance, campo, auto): number
+    +exportar()
+    +importar(archivo): number
+  }
+  class Formularios <<servicio>> {
+    volcados: Volcado[]
+    resumen: Resumen
+    sinTurno: string[]
+    +turnoDe(volcado): Turno
+    +unidadDe(reporte): string
+  }
+  class InfoSalud <<módulo>> {
+    +filaInfoSalud(especialidad, turno, unidad): FilaInfoSalud
+    +tieneVespertino(especialidad, unidad): boolean
+    +noEsConsultorio(especialidad, unidad): boolean
+  }
+  class C2 <<módulo>> {
+    +semanaEpidemiologica(fecha): SemanaEpi
+    +clasificarProblema(texto, sexo, edad, dic): ClasificacionDx
+    +calcularDorso(atenciones, dic): SeccionDorso[]
+    +calcularFrente(atenciones, dic): CasoFrente[]
+  }
+}
+
+package "Resultados de los formularios" {
+  class Volcado <<valor>> {
+    servicio: string
+    alcance: string
+    dias: Valores[31]
+    total: Valores
+    sinSexo: number
+  }
+  class FilaResumen <<valor>> {
+    servicio: string
+    codigo: string
+    profesionales: string[]
+    valores: Valores
+  }
+  class ClasificacionDx <<valor>> {
+    texto: string
+    estado: contado | revisar | sin-evento | no-notifica
+    dorso: string[]
+    frente: string[]
+    motivo: string
+  }
+  class SemanaEpi <<valor>> {
+    anio: number
+    numero: number
+    desde: YMD
+    hasta: YMD
+  }
+}
+
+LectorExcel ..> Calculos : usa
+LectorExcel ..> ReporteProfesional : crea
+Estado "1" o-- "0..*" ReporteProfesional
+Calculos ..> DiaStats : arma 31
+Formularios --> Estado
+Formularios --> Registros
+Formularios ..> InfoSalud : usa
+Formularios "1" *-- "0..*" Volcado
+Formularios "1" *-- "0..*" FilaResumen
+Volcado --> ReporteProfesional
+FilaResumen "1" o-- "1..*" Volcado : suma
+C2 ..> AtencionC2 : lee
+C2 ..> ClasificacionDx : crea
+C2 ..> SemanaEpi : calcula
+AtencionC2 ..> ReporteProfesional : sale de
+
+note bottom of Registros
+  Lo único que se guarda (archivo de la PC):
+  lo escrito a mano, sin datos de pacientes.
+end note
+@enduml

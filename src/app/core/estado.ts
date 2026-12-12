@@ -146,6 +146,9 @@ export class Estado {
   limpiar(): void {
     this.reportesProfesionales.set([]);
     this.avisosCarga.set(SIN_AVISOS);
+    // Las correcciones del frente del C-2 tienen datos de pacientes: se van con los archivos
+    this.correccionesFrente.set({});
+    this.semanaC2.set('');
     this.vista.set({ tipo: 'resumen' });
   }
 
