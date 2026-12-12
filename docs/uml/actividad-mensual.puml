@@ -1,0 +1,47 @@
+@startuml actividad-mensual
+!include estilo.iuml
+title Diagrama de actividad - Armar los formularios del mes
+
+|Estadístico/a|
+start
+:Abrir la app;
+:Aceptar el aviso de responsabilidad;
+:Exportar de HSI el Detalle Nominal\nde Consultorios Externos del mes;
+:Arrastrar los Excel a la app;
+|Sistema|
+repeat
+  :Leer el Excel en segundo plano;
+  :Buscar la fila con "Fecha de atención";
+  if (¿Encontró el encabezado y\n"Fecha de nacimiento"?) then (sí)
+    :Separar por CAPS y por profesional;
+    :Calcular edad, rango etario, sexo y N/R\nde cada atención;
+    :Descartar filas sin fecha válida\n(con número de fila y motivo);
+    if (¿Ya estaba cargada la misma planilla?) then (sí)
+      :Avisar y no agregarla de nuevo;
+    else (no)
+      :Agregar la planilla;
+    endif
+  else (no)
+    :Mostrar el error del archivo\nsin datos de pacientes;
+  endif
+repeat while (¿Quedan archivos?) is (sí) not (no)
+:Elegir el último mes de los archivos;
+:Mostrar avisos de calidad de datos;
+|Estadístico/a|
+:Revisar los avisos;
+:Marcar carga horaria semanal y turno\nde cada profesional en el Volcado;
+|Sistema|
+:Completar las horas de cada día del mes;
+:Armar el Resumen: una fila por servicio\ny código de InfoSalud;
+|Estadístico/a|
+if (¿Hay valores para corregir?) then (sí)
+  :Escribir el valor correcto en el casillero;
+  |Sistema|
+  :Guardar lo escrito (sin datos de pacientes)\ny recalcular los totales;
+  |Estadístico/a|
+else (no)
+endif
+:Imprimir o guardar en PDF\nlos formularios;
+:Guardar un respaldo .json;
+stop
+@enduml

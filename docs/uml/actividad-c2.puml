@@ -1,0 +1,37 @@
+@startuml actividad-c2
+!include estilo.iuml
+title Diagrama de actividad - Clasificar un diagnóstico para el C-2
+
+start
+:Tomar "Problemas de salud" de la atención;
+:Separar los problemas por coma;
+repeat
+  :Normalizar el texto (sin tildes ni signos);
+  if (¿Está en el diccionario propio?) then (sí)
+    if (¿Marcado como "no se notifica"?) then (sí)
+      :Estado: no se notifica;
+    else (no)
+      :Estado: contado en el evento elegido;
+    endif
+  else (no)
+    :Expandir abreviaturas y códigos CIE-10;
+    if (¿Coincide con alguna regla del C-2?) then (sí)
+      if (¿Dice "descartado", "contacto", "control"...?) then (sí)
+        :Estado: a revisar (con sugerencia);
+      elseif (¿Cumple edad y sexo de la regla?) then (sí)
+        :Estado: contado en dorso y/o frente;
+      else (no)
+        :Estado: a revisar (edad o sexo);
+      endif
+    elseif (¿Parece un error de tipeo\nde una palabra clave?) then (sí)
+      :Estado: a revisar ("¿quisiste decir...?");
+    elseif (¿Parece de vigilancia o es COVID-19?) then (sí)
+      :Estado: a revisar;
+    else (no)
+      :Estado: sin evento;
+    endif
+  endif
+repeat while (¿Quedan problemas?) is (sí) not (no)
+:Contar cada paciente una vez por patología (dorso)\ny una vez por evento (frente) en la semana;
+stop
+@enduml

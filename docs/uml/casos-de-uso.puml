@@ -1,0 +1,54 @@
+@startuml casos-de-uso
+!include estilo.iuml
+left to right direction
+title Diagrama de casos de uso - Estadísticas médicas
+
+actor "Estadístico/a\ndel CAPS" as Est
+actor "Jefe/a del CAPS" as Jefe
+
+rectangle "Estadísticas médicas (app de escritorio)" {
+  usecase "CU-00 Aceptar aviso\nde responsabilidad" as UC0
+  usecase "CU-01 Cargar archivos\nde HSI" as UC1
+  usecase "CU-02 Generar Volcado\nde consultas" as UC2
+  usecase "CU-03 Generar Resumen\nestadístico mensual" as UC3
+  usecase "CU-04 Generar C-2\nsemanal" as UC4
+  usecase "CU-05 Guardar o cargar\nrespaldo" as UCresp
+  usecase "Generar Obras sociales" as UCos
+  usecase "Completar Ecografía, Radiología,\nLaboratorio y RR. HH." as UCimg
+  usecase "Quitar planillas\n(con confirmación)" as UCq
+
+  usecase "Separar por profesional\ny por CAPS" as UCsep
+  usecase "Ver avisos de\ncalidad de datos" as UCav
+  usecase "Registrar carga\nhoraria y turno" as UChor
+  usecase "Revisar diagnósticos y\nmantener el diccionario" as UCdic
+  usecase "Corregir un valor\na mano" as UCcor
+  usecase "Imprimir o exportar\n(PDF / Excel)" as UCimp
+}
+
+actor "HSI\n(sistema externo)" as HSI <<sistema>>
+actor "Programa de Estadísticas /\nEpidemiología" as Prov <<externo>>
+
+Est <|-- Jefe
+Est --> UC0
+Est --> UC1
+Est --> UC2
+Est --> UC3
+Est --> UC4
+Est --> UCos
+Est --> UCimg
+Est --> UCresp
+Est --> UCq
+
+UC1 ..> UCsep : <<include>>
+UC1 <.. UCav : <<extend>>
+UC2 ..> UChor : <<include>>
+UC3 ..> UC2 : <<include>>
+UC4 ..> UCdic : <<include>>
+UC2 <.. UCcor : <<extend>>
+UC4 <.. UCcor : <<extend>>
+UC3 <.. UCimp : <<extend>>
+UC4 <.. UCimp : <<extend>>
+
+UC1 <-- HSI
+UCimp --> Prov
+@enduml
