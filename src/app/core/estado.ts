@@ -1,6 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { SIN_PROFESIONAL } from './parse-reporte';
-import { DATOS_C2_VACIOS, type DatosC2 } from './c2';
+import { DATOS_C2_VACIOS, type CorreccionesFrente, type DatosC2 } from './c2';
 import type { ReporteProfesional, Vista } from './types';
 
 export interface ResultadoAgregar {
@@ -37,6 +37,8 @@ export class Estado {
   /** Encabezado del C-2 que no viene en HSI y semana elegida ('AAAA-SS'). Solo en memoria. */
   readonly datosC2 = signal<DatosC2>(DATOS_C2_VACIOS);
   readonly semanaC2 = signal('');
+  /** Correcciones a mano del frente del C-2 (tienen datos de pacientes: no se guardan) */
+  readonly correccionesFrente = signal<CorreccionesFrente>({});
 
   /** Meses presentes en todos los archivos ('AAAA-MM') */
   readonly periodos = computed(() =>
@@ -52,10 +54,28 @@ export class Estado {
     ),
   ]);
 
+  /** CAPS elegido a mano ('' = el primero). Con un solo CAPS no se usa. */
+  readonly establecimientoElegido = signal('');
+
+  /** CAPS con el que trabajan los formularios, el C-2 y la lista de profesionales */
+  readonly establecimiento = computed(() => {
+    const lista = this.establecimientos();
+    const e = this.establecimientoElegido();
+    return lista.includes(e) ? e : (lista[0] ?? '');
+  });
+
+  /** Planillas del CAPS elegido (las que no dicen establecimiento van en todos) */
+  readonly reportes = computed(() => {
+    const todas = this.reportesProfesionales();
+    if (this.establecimientos().length < 2) return todas;
+    const e = this.establecimiento();
+    return todas.filter((r) => !r.establecimiento || r.establecimiento === e);
+  });
+
   /** Departamentos (municipios) distintos de los archivos cargados */
   readonly departamentos = computed(() => [
     ...new Set(
-      this.reportesProfesionales()
+      this.reportes()
         .map((r) => r.departamento ?? '')
         .filter(Boolean)
     ),
@@ -71,9 +91,11 @@ export class Estado {
     for (const r of this.reportesProfesionales()) {
       // Las filas sin profesional de dos archivos no son la misma persona
       if (r.profesional === SIN_PROFESIONAL) continue;
-      const lista = porProfesional.get(r.claveProfesional) ?? [];
+      // El mismo profesional en dos CAPS no es un duplicado: son planillas distintas
+      const clave = `${r.claveProfesional}|${r.establecimiento}`;
+      const lista = porProfesional.get(clave) ?? [];
       lista.push(r);
-      porProfesional.set(r.claveProfesional, lista);
+      porProfesional.set(clave, lista);
     }
     const resultado = new Map<string, string[]>();
     for (const lista of porProfesional.values()) {

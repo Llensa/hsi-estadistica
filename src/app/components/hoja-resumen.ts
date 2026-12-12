@@ -5,6 +5,8 @@ import { Campo } from './campo';
 
 export interface FilaResumen {
   servicio: string;
+  /** Código de InfoSalud ('99-3'); vacío si el servicio no está en la lista */
+  codigo?: string;
   valores: Valores;
 }
 
@@ -95,7 +97,7 @@ export const FILAS_POR_HOJA = 22;
         @for (f of filasHoja(); track $index) {
           <tr>
             @if (f) {
-              <td><app-campo alcance="servicios" [campo]="'cod:' + f.servicio" tipo="texto" [etiqueta]="'Código de ' + f.servicio" /></td>
+              <td><app-campo alcance="servicios" [campo]="'cod:' + f.servicio" tipo="texto" [auto]="f.codigo || null" [etiqueta]="'Código de ' + f.servicio" /></td>
               <td class="izq servicio">{{ f.servicio }}</td>
               @for (c of columnas; track c) {
                 <td [class.cifra4]="largo(f.valores[c])">{{ f.valores[c] || '' }}</td>

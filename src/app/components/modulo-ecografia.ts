@@ -209,7 +209,7 @@ export class ModuloEcografia {
 
   protected readonly a = computed(() => this.registros.delMes('ecografia'));
   protected readonly establecimiento = computed(
-    () => this.registros.get('general', 'establecimiento') || this.estado.establecimientos()[0] || ''
+    () => this.registros.get(this.registros.general(), 'establecimiento') || this.estado.establecimiento() || ''
   );
 
   private readonly claves = [

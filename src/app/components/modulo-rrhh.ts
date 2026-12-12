@@ -319,7 +319,7 @@ export class ModuloRrhh {
   protected readonly a = computed(() => this.registros.delMes(`rrhh:${this.planilla()}`));
 
   protected readonly establecimiento = computed(
-    () => this.registros.get('general', 'establecimiento') || this.estado.establecimientos()[0] || ''
+    () => this.registros.get(this.registros.general(), 'establecimiento') || this.estado.establecimiento() || ''
   );
 
   protected readonly personas = computed(() => {

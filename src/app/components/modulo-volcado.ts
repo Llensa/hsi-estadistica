@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { Estado } from '../core/estado';
 import { Formularios, type Volcado } from '../core/formularios';
 import { DIAS_SEMANA } from '../core/horario';
+import { tieneVespertino, type Turno } from '../core/infosalud';
 import { QuitarReportes } from '../core/quitar';
 import { Registros } from '../core/registros';
 import { AvisosReporte } from './avisos-reporte';
@@ -94,6 +95,27 @@ const CAMPO =
                 </div>
               </div>
             </div>
+            @if (pideTurno()) {
+              <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Turno">
+                <span class="text-slate-700">Turno:</span>
+                @for (t of turnos; track t.id) {
+                  <button
+                    type="button"
+                    (click)="elegirTurno(t.id)"
+                    [attr.aria-pressed]="turno() === t.id"
+                    [class]="
+                      'rounded-md border px-3 py-1 font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ' +
+                      (turno() === t.id ? 'border-teal-700 bg-teal-700 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50')
+                    "
+                  >
+                    {{ t.etiqueta }}
+                  </button>
+                }
+                @if (!turno()) {
+                  <span class="text-amber-800">Marcalo: InfoSalud separa este servicio en mañana y tarde.</span>
+                }
+              </div>
+            }
             <p class="text-slate-600">
               Semana: <strong>{{ horasSemana() }} h</strong> · Mes: <strong>{{ v.total['has'] || 0 }} h</strong>
               ({{ diasConHoras() }} días). El horario queda guardado para los próximos meses; feriados y
@@ -155,16 +177,38 @@ export class ModuloVolcado {
   });
 
   protected readonly establecimiento = computed(
-    () => this.registros.get('general', 'establecimiento') || this.actual()?.reporte.establecimiento || ''
+    () => this.registros.get(this.registros.general(), 'establecimiento') || this.actual()?.reporte.establecimiento || ''
   );
 
   protected readonly departamento = computed(
     () =>
-      this.registros.get('general', 'departamento') ||
+      this.registros.get(this.registros.general(), 'departamento') ||
       this.actual()?.reporte.departamento ||
       this.estado.departamentos()[0] ||
       ''
   );
+
+  protected readonly turnos: { id: Turno; etiqueta: string }[] = [
+    { id: 'matutino', etiqueta: 'Matutino' },
+    { id: 'vespertino', etiqueta: 'Vespertino' },
+  ];
+
+  /** Solo los servicios que InfoSalud separa en mañana y tarde (código vespertino) piden turno */
+  protected readonly pideTurno = computed(() => {
+    const a = this.actual();
+    return !!a && tieneVespertino(a.servicio, this.formularios.unidadDe(a.reporte));
+  });
+
+  protected readonly turno = computed(() => {
+    const a = this.actual();
+    return a ? this.formularios.turnoDe(a) : '';
+  });
+
+  /** Tocar el turno marcado lo desmarca */
+  protected elegirTurno(t: Turno): void {
+    const a = this.actual();
+    if (a) this.registros.set(a.alcanceHorario, 'turno', this.turno() === t ? '' : t);
+  }
 
   protected readonly horasSemana = computed(() =>
     DIAS_SEMANA.reduce((a, d) => a + this.horas(d.n), 0)

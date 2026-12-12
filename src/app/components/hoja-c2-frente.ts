@@ -1,6 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { COLUMNAS_FRENTE, type CasoFrente, type DatosC2, type SemanaEpi } from '../core/c2';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import {
+  CAMPOS_FRENTE,
+  COLUMNAS_FRENTE,
+  type CampoFrente,
+  type CasoFrenteCorregido,
+  type DatosC2,
+  type SemanaEpi,
+} from '../core/c2';
 import { formatearFecha } from '../core/calculos';
+import { Estado } from '../core/estado';
 
 export const FILAS_POR_HOJA = 20;
 
@@ -180,18 +188,20 @@ export const FILAS_POR_HOJA = 20;
         </tr>
       </thead>
       <tbody>
-        @for (c of casos(); track $index) {
+        @for (c of casos(); track c.id) {
           <tr>
-            <td class="c">{{ c.fecha }}</td>
-            <td class="c">{{ c.dni }}</td>
-            <td>{{ c.paciente }}</td>
-            <td class="c">{{ c.sexo }}</td>
-            <td class="c">{{ c.edad }}</td>
-            <td>{{ c.domicilio }}</td>
-            <td>{{ c.distrito }}</td>
-            <td>{{ c.departamento }}</td>
-            <td [title]="'En HSI: ' + c.diagnostico">{{ c.evento }}</td>
-            <td></td>
+            @for (k of campos; track k) {
+              <td [title]="k === 'evento' ? 'En HSI: ' + c.diagnostico : ''">
+                <input
+                  class="campo-form"
+                  [class.campo-texto]="!centradas.includes(k)"
+                  [class.campo-auto]="!corregido(c.id, k)"
+                  [value]="c[k] ?? ''"
+                  [attr.aria-label]="k + ' de ' + c.paciente"
+                  (input)="corregir(c.id, k, $any($event.target).value)"
+                />
+              </td>
+            }
           </tr>
         }
         @for (v of vacias(); track $index) {
@@ -208,11 +218,30 @@ export const FILAS_POR_HOJA = 20;
 export class HojaC2Frente {
   readonly semana = input.required<SemanaEpi>();
   readonly datos = input.required<DatosC2>();
-  readonly casos = input.required<CasoFrente[]>();
+  readonly casos = input.required<CasoFrenteCorregido[]>();
   readonly hoja = input(1);
   readonly total = input(1);
 
+  private readonly estado = inject(Estado);
+
   protected readonly columnas = COLUMNAS_FRENTE;
+  protected readonly campos = CAMPOS_FRENTE;
+  protected readonly centradas: CampoFrente[] = ['fecha', 'dni', 'sexo', 'edad'];
+
+  /** Lo corregido a mano se ve en negro; lo que vino de HSI, en verde */
+  protected corregido(id: string, k: CampoFrente): boolean {
+    return this.estado.correccionesFrente()[id]?.[k] !== undefined;
+  }
+
+  /** Solo en memoria: el frente tiene datos de pacientes y no se guarda. Borrar vuelve a lo de HSI. */
+  protected corregir(id: string, k: CampoFrente, valor: string): void {
+    this.estado.correccionesFrente.update((c) => {
+      const caso = { ...(c[id] ?? {}) };
+      if (valor === '') delete caso[k];
+      else caso[k] = valor;
+      return { ...c, [id]: caso };
+    });
+  }
   /** Proporciones de las columnas del formulario impreso */
   protected readonly anchos = [7.5, 8.1, 20.2, 3.5, 3.5, 18.3, 7.3, 7.3, 15.4, 8.9];
 

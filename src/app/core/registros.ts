@@ -1,15 +1,18 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, type WritableSignal } from '@angular/core';
+import { normClave } from './columnas';
 import { Estado } from './estado';
 
 /**
  * Datos que se cargan a mano en los formularios mensuales (horas, programas, ecografía,
- * radiología, recursos humanos...). Nunca incluye datos de pacientes de HSI.
+ * radiología, recursos humanos...), los números corregidos del dorso del C-2 y el diccionario
+ * de diagnósticos del C-2 (texto de HSI -> evento). Nunca incluye datos de pacientes de HSI.
  *
  * Se guardan solos en esta PC (en la app de escritorio, en un archivo de la carpeta de
  * datos del programa) y además se puede bajar o cargar un respaldo.
  *
- * Alcance: 'formulario|AAAA-MM' para datos del mes, o 'formulario' para datos fijos
- * (por ejemplo el código de cada servicio).
+ * Alcance: 'formulario|AAAA-MM|caps' para datos del mes, 'formulario|caps' para datos fijos de un
+ * CAPS (horario, encabezado) o 'formulario' para datos de todos (por ejemplo el código de cada servicio).
+ * Lo guardado antes de separar por CAPS (dic. 2026) no tiene '|caps'.
  */
 export type Datos = Record<string, Record<string, string>>;
 
@@ -78,7 +81,41 @@ function mesActual(): string {
 @Injectable({ providedIn: 'root' })
 export class Registros {
   private readonly estado = inject(Estado);
-  private readonly datos = signal<Datos>({});
+
+  /**
+   * Una señal por alcance (por formulario y mes). Así, escribir en una celda solo avisa a
+   * quien usa ese mismo alcance, y no a todos los formularios y celdas de la app.
+   */
+  private readonly alcances = new Map<string, WritableSignal<Record<string, string>>>();
+  /** Cambia cuando aparece un alcance nuevo (para guardar todo) */
+  private readonly cantidadAlcances = signal(0);
+
+  private slot(alcance: string): WritableSignal<Record<string, string>> {
+    let s = this.alcances.get(alcance);
+    if (!s) {
+      s = signal<Record<string, string>>({});
+      this.alcances.set(alcance, s);
+      // Se avisa después: crear el lugar puede pasar mientras se dibuja la pantalla
+      queueMicrotask(() => this.cantidadAlcances.set(this.alcances.size));
+    }
+    return s;
+  }
+
+  /** Todo lo cargado, para guardar. Lee cada alcance, así se vuelve a guardar si cambia. */
+  private datos(): Datos {
+    this.cantidadAlcances();
+    const datos: Datos = {};
+    for (const [alcance, s] of this.alcances) {
+      const valores = s();
+      if (Object.keys(valores).length) datos[alcance] = valores;
+    }
+    return datos;
+  }
+
+  private reemplazar(datos: Datos): void {
+    for (const s of this.alcances.values()) s.set({});
+    for (const [alcance, valores] of Object.entries(datos)) this.slot(alcance).set(valores);
+  }
 
   /** Mes elegido a mano ('' = el último mes de los archivos cargados). Se recuerda al volver a abrir. */
   readonly periodoElegido = signal('');
@@ -99,12 +136,21 @@ export class Registros {
 
   constructor() {
     void this.cargar();
+    // Se recuerda el último CAPS para los formularios que se llenan sin archivos
     effect(() => {
-      const texto = JSON.stringify({ version: 1, periodo: this.periodoElegido(), datos: this.datos() });
+      const e = this.estado.establecimiento();
+      if (e && this.cargado) this.set('general', 'ultimoCaps', normClave(e).replace(/ /g, '-'));
+    });
+    effect(() => {
+      const periodo = this.periodoElegido();
+      const datos = this.datos();
       if (!this.cargado) return;
-      // Se espera un momento para no escribir el archivo en cada tecla
+      // Se espera un momento para no armar ni escribir el archivo en cada tecla
       clearTimeout(this.espera);
-      this.espera = setTimeout(() => void this.guardar(texto), 400);
+      this.espera = setTimeout(
+        () => void this.guardar(JSON.stringify({ version: 1, periodo, datos })),
+        400
+      );
     });
   }
 
@@ -117,7 +163,7 @@ export class Registros {
       texto = null;
     }
     const g = leerGuardado(texto);
-    this.datos.set(g.datos);
+    this.reemplazar(g.datos);
     this.periodoElegido.set(g.periodo);
     this.cargado = true;
   }
@@ -132,13 +178,36 @@ export class Registros {
     }
   }
 
-  /** Alcance del mes actual para un formulario */
+  /**
+   * CAPS de los formularios, para separar lo escrito a mano: el de los archivos cargados o, sin
+   * archivos (Ecografía, Radiología y RRHH se pueden llenar igual), el último que se usó.
+   */
+  readonly caps = computed(() => {
+    const e = this.estado.establecimiento();
+    return e ? normClave(e).replace(/ /g, '-') : this.get('general', 'ultimoCaps');
+  });
+
+  /** Alcance de un CAPS */
+  delCaps(alcance: string): string {
+    const caps = this.caps();
+    return caps ? `${alcance}|${caps}` : alcance;
+  }
+
+  /** Alcance del mes actual para un formulario (del CAPS elegido) */
   delMes(formulario: string): string {
-    return `${formulario}|${this.periodo()}`;
+    return this.delCaps(`${formulario}|${this.periodo()}`);
+  }
+
+  /** Datos generales del CAPS (nombre del establecimiento, departamento) */
+  readonly general = computed(() => this.delCaps('general'));
+
+  /** Todo lo cargado en un alcance (campo -> valor) */
+  todo(alcance: string): Record<string, string> {
+    return this.datos()[alcance] ?? {};
   }
 
   get(alcance: string, campo: string): string {
-    return this.datos()[alcance]?.[campo] ?? '';
+    return this.slot(alcance)()[campo] ?? '';
   }
 
   /** Valor numérico (vacío o texto = 0) */
@@ -153,25 +222,23 @@ export class Registros {
   }
 
   set(alcance: string, campo: string, valor: string): void {
-    this.datos.update((d) => {
-      const actual = { ...(d[alcance] ?? {}) };
+    const s = this.slot(alcance);
+    if ((s()[campo] ?? '') === valor) return;
+    s.update((d) => {
+      const actual = { ...d };
       if (valor === '') delete actual[campo];
       else actual[campo] = valor;
-      return { ...d, [alcance]: actual };
+      return actual;
     });
   }
 
   /** ¿Hay algo cargado en este alcance? */
   tieneDatos(alcance: string): boolean {
-    return Object.keys(this.datos()[alcance] ?? {}).length > 0;
+    return Object.keys(this.slot(alcance)()).length > 0;
   }
 
   borrar(alcance: string): void {
-    this.datos.update((d) => {
-      const copia = { ...d };
-      delete copia[alcance];
-      return copia;
-    });
+    this.alcances.get(alcance)?.set({});
   }
 
   /** Descarga un respaldo de todo lo cargado a mano */
@@ -197,13 +264,9 @@ export class Registros {
     const g = leerGuardado(JSON.stringify(v));
     const campos = Object.values(g.datos).reduce((a, x) => a + Object.keys(x).length, 0);
     if (!campos) throw new Error('El archivo no tiene datos de formularios.');
-    this.datos.update((d) => {
-      const copia = { ...d };
-      for (const [alcance, valores] of Object.entries(g.datos)) {
-        copia[alcance] = { ...(copia[alcance] ?? {}), ...valores };
-      }
-      return copia;
-    });
+    for (const [alcance, valores] of Object.entries(g.datos)) {
+      this.slot(alcance).update((d) => ({ ...d, ...valores }));
+    }
     return campos;
   }
 }

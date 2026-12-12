@@ -33,6 +33,8 @@ export const COLUMNAS = {
   ],
   establecimiento: ['establecimiento', 'institucion', 'efector'],
   especialidad: ['especialidad', 'servicio'],
+  /** Servicio donde atiende (HSI: 'Servicio de Clínica Médica'); la especialidad es el título */
+  unidad: ['unidad jerarquica'],
   profesional: ['profesional', 'medico', 'profesional que atendio'],
   obraSocial: ['obra social prepaga', 'obra social', 'prepaga', 'cobertura', 'financiador'],
   apellidos: ['apellidos', 'apellido', 'apellidos paciente', 'apellido paciente'],

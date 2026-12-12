@@ -23,6 +23,22 @@ const INACTIVO = 'text-slate-700 hover:bg-slate-100';
     >
       <h1 class="px-3 text-lg font-semibold text-slate-900">Estadísticas médicas</h1>
 
+      @if (estado.establecimientos().length > 1) {
+        <div class="px-3">
+          <label for="caps" class="mb-1 block text-sm font-medium text-slate-500">Establecimiento</label>
+          <select
+            id="caps"
+            [value]="estado.establecimiento()"
+            (change)="elegirCaps($any($event.target).value)"
+            class="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          >
+            @for (e of estado.establecimientos(); track e) {
+              <option [value]="e" [selected]="e === estado.establecimiento()">{{ e }}</option>
+            }
+          </select>
+        </div>
+      }
+
       <nav aria-label="Vistas" class="flex-1 space-y-4">
         <div>
           <p class="mb-1 px-3 text-sm font-medium text-slate-500">Reportes mensuales</p>
@@ -40,10 +56,10 @@ const INACTIVO = 'text-slate-700 hover:bg-slate-100';
           </div>
         </div>
 
-        @if (estado.reportesProfesionales().length > 0) {
+        @if (estado.reportes().length > 0) {
           <div>
             <p class="mb-1 px-3 text-sm font-medium text-slate-500">
-              Profesionales ({{ estado.reportesProfesionales().length }})
+              Profesionales ({{ estado.reportes().length }})
             </p>
             <div class="relative mb-2">
               <input
@@ -115,10 +131,10 @@ export class Sidebar {
   protected readonly formularios: { tipo: FormularioTipo; nombre: string }[] = [
     { tipo: 'resumen', nombre: 'Resumen estadístico mensual' },
     { tipo: 'volcado', nombre: 'Volcado de consultas' },
-    { tipo: 'carga', nombre: 'Carga en el sistema' },
     { tipo: 'obras', nombre: 'Obras sociales' },
     { tipo: 'ecografia', nombre: 'Ecografía' },
     { tipo: 'radiologia', nombre: 'Radiología' },
+    { tipo: 'laboratorio', nombre: 'Laboratorio' },
     { tipo: 'rrhh', nombre: 'Recursos humanos' },
     { tipo: 'c2', nombre: 'C-2 Epidemiológico (semanal)' },
   ];
@@ -135,8 +151,15 @@ export class Sidebar {
 
   protected readonly busqueda = signal('');
   protected readonly visibles = computed(() =>
-    filtrarProfesionales(this.estado.reportesProfesionales(), this.busqueda())
+    filtrarProfesionales(this.estado.reportes(), this.busqueda())
   );
+
+  /** Cambiar de CAPS cierra el profesional abierto (es de otro CAPS) */
+  protected elegirCaps(e: string): void {
+    this.estado.establecimientoElegido.set(e);
+    const v = this.estado.vista();
+    if (v.tipo === 'volcado' && v.id) this.estado.setVista({ tipo: 'volcado' });
+  }
 
   protected buscar(texto: string): void {
     this.busqueda.set(texto);

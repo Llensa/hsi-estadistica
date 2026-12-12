@@ -67,6 +67,8 @@ export interface ReporteProfesional extends ResultadoCalculo {
   /** Departamento o municipio de HSI, si el archivo lo trae */
   departamento?: string;
   especialidad: string;
+  /** Unidad jerárquica más frecuente del profesional ('Servicio de Clínica Médica'), si el archivo la trae */
+  unidad?: string;
   profesional: string;
   /** Fila del Excel donde se encontró el encabezado (1 = primera) */
   filaEncabezado: number;
@@ -83,8 +85,8 @@ export type Vista =
   | { tipo: 'obras' }
   | { tipo: 'c2' }
   | { tipo: 'resumen' }
-  | { tipo: 'carga' }
   | { tipo: 'ecografia' }
   | { tipo: 'radiologia' }
+  | { tipo: 'laboratorio' }
   | { tipo: 'rrhh' };
 

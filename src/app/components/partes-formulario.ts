@@ -24,7 +24,7 @@ const ACT = ['asis', 'inv', 'otr'];
         <th colspan="4" class="fuerte">{{ titulo() }}</th>
       </tr>
       <tr>
-        <th>ASISTEN.</th><th>INVEST.</th><th>OTROS</th><th>TOTAL</th>
+        <th>ASISTEN.</th><th>{{ invest() }}</th><th>OTROS</th><th>TOTAL</th>
       </tr>
       @for (f of filas; track f.id; let i = $index) {
         <tr>
@@ -67,6 +67,8 @@ export class TablaRrhh {
   readonly alcance = input.required<string>();
   readonly prefijo = input.required<string>();
   readonly titulo = input.required<string>();
+  /** Rótulo de la columna de investigación (el laboratorio dice 'INV. Y DOC.') */
+  readonly invest = input('INVEST.');
 
   protected readonly filas = FILAS_RRHH;
   protected readonly act = ACT;

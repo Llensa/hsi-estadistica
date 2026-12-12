@@ -23,6 +23,10 @@ import {
   semanasDisponibles,
 } from './c2';
 import { horasDelMes } from './horario';
+import { horasPorProfesion, profesionDe } from './horas-profesion';
+import { separarPorEstablecimiento } from './parse-reporte';
+import { PRESTACIONES_LAB, atencionesLaboratorio, esLaboratorio } from './laboratorio';
+import { filaInfoSalud, tieneVespertino, type Turno } from './infosalud';
 import { programasDeAtencion } from './programas';
 import { codigoEcografia, codigoRadiologia, contarEstudios } from './imagenes';
 import { leerGuardado, limpiarDatos } from './registros';
@@ -141,6 +145,34 @@ describe('búsqueda', () => {
   });
 });
 
+describe('laboratorio', () => {
+  it('reconoce el laboratorio por la especialidad o la unidad', () => {
+    expect(esLaboratorio('Bioquímica clínica')).toBeTrue();
+    expect(esLaboratorio('Gestión de calidad en el laboratorio')).toBeTrue();
+    expect(esLaboratorio('Médico', 'Servicio de Laboratorio')).toBeTrue();
+    expect(esLaboratorio('Médico', 'Servicio de Clínica Médica')).toBeFalse();
+  });
+  it('cuenta las atenciones de laboratorio del mes', () => {
+    const lab = reporte('Lab', [fila(1, '05/05/2026'), fila(2, '06/05/2026'), fila(3, '02/06/2026')], {
+      especialidad: 'Bioquímica clínica',
+      periodos: ['2026-05', '2026-06'],
+    });
+    const otro = reporte('Clin', [fila(4, '05/05/2026')], { especialidad: 'Médico', periodos: ['2026-05'] });
+    expect(atencionesLaboratorio([lab, otro], '2026-05')).toBe(2);
+  });
+  it('cada prestación tiene un id distinto (la planilla repite el código 660015)', () => {
+    expect(new Set(PRESTACIONES_LAB.map((x) => x.id)).size).toBe(PRESTACIONES_LAB.length);
+  });
+});
+
+describe('archivo con dos CAPS', () => {
+  it('separa las filas por establecimiento; las que no lo dicen van con el principal', () => {
+    const caps = (e: string) => fila(1, '05/03/2026', { Establecimiento: e });
+    const grupos = separarPorEstablecimiento([caps('CAPS 50'), caps('CAPS 76'), caps(''), caps('CAPS 50')]);
+    expect(grupos.map((g) => g.length)).toEqual([3, 1]);
+  });
+});
+
 describe('Estado', () => {
   let estado: Estado;
   beforeEach(() => {
@@ -161,6 +193,16 @@ describe('Estado', () => {
     const y = reporte('P', [fila(1, '06/03/2026')], { id: 'y', archivoId: 'y', nombreArchivo: 'y.xls' });
     estado.agregarReportes([x, y]);
     expect(estado.duplicados().get('x')).toEqual(['y.xls']);
+  });
+  it('separa por CAPS: cada uno ve sus planillas y el mismo profesional en dos CAPS no es duplicado', () => {
+    const a = reporte('P', [fila(1, '05/03/2026')], { id: 'a', archivoId: 'a', nombreArchivo: 'a.xls', establecimiento: 'CAPS 50' });
+    const b = reporte('P', [fila(1, '06/03/2026')], { id: 'b', archivoId: 'b', nombreArchivo: 'b.xls', establecimiento: 'CAPS 76' });
+    estado.agregarReportes([a, b]);
+    expect(estado.establecimientos()).toEqual(['CAPS 50', 'CAPS 76']);
+    expect(estado.reportes().map((r) => r.id)).toEqual(['a']);
+    estado.establecimientoElegido.set('CAPS 76');
+    expect(estado.reportes().map((r) => r.id)).toEqual(['b']);
+    expect(estado.duplicados().size).toBe(0);
   });
   it('quitar el profesional abierto vuelve al volcado sin profesional elegido', () => {
     estado.agregarReportes([reporte('P', [fila(1, '05/03/2026')])]);
@@ -420,5 +462,99 @@ describe('carga horaria', () => {
     const h = horasDelMes([4, 4, 4, 4, 4, 4, 4], '2026-02');
     expect(h.slice(28)).toEqual([0, 0, 0]);
     expect(h.reduce((a, b) => a + b, 0)).toBe(28 * 4);
+  });
+});
+
+describe('horas por profesión (Resumen)', () => {
+  it('reconoce la profesión por el servicio y deja el resto en Médicos', () => {
+    expect(profesionDe('Cirugía General')).toBe('Médicos');
+    expect(profesionDe('Clínica Médica')).toBe('Médicos');
+    expect(profesionDe('Tocoginecología y Obstetricia')).toBe('Médicos');
+    expect(profesionDe('PSICOLOGIA INFANTIL')).toBe('Psicología');
+    expect(profesionDe('Psicopedagogía')).toBe('Psicopedagogía');
+    expect(profesionDe('Fonoaudiología')).toBe('Fonoaudiología');
+    expect(profesionDe('Obstetricia')).toBe('Obstetricia');
+    expect(profesionDe('Psicología - Psicopedagogía')).toBe('Psicología');
+    expect(profesionDe('Atención embarazo y parto (lic. en obstetricia)')).toBe('Obstetricia');
+  });
+  it('arma las filas del Resumen con los servicios y códigos de InfoSalud', () => {
+    const f = (esp: string, turno: Turno | '' = '', unidad = '') => {
+      const x = filaInfoSalud(esp, turno, unidad);
+      return x ? `${x.codigo} ${x.fila}` : null;
+    };
+    expect(f('Medicina Familiar')).toBe('99-3 Medicina de familia');
+    expect(f('Medicina General y Familiar', 'vespertino')).toBe('99-53 Medicina de familia vespertino');
+    expect(f('Medicina General')).toBe('99-0 Clínica general');
+    expect(f('Clínica Médica, Cardiología', 'vespertino')).toBe('99-50 Clínica vespertina');
+    expect(f('PEDIATRIA', 'vespertino')).toBe('199-50 Pediatría vespertina');
+    expect(f('Tocoginecología y Obstetricia')).toBe('41-0 Tocoginecología');
+    expect(f('Obstetricia')).toBe('42-42 Atención embarazo y parto (lic. en obstetricia)');
+    expect(f('Traumatología', 'vespertino')).toBe('46-50 Ortopedia y traumatología vespertina');
+    expect(f('Oftalmología')).toBe('44-0 Oftalmología');
+    expect(f('Cardiología', 'vespertino')).toBe('7-0 Cardiología');
+    expect(f('PSICOLOGIA INFANTIL')).toBe('57-0 Psicología - Psicopedagogía');
+    expect(f('Psicología clínica')).toBe('57-0 Psicología - Psicopedagogía');
+    expect(f('Psicopedagogía')).toBe('57-0 Psicología - Psicopedagogía');
+    expect(f('Nutrición')).toBe('40-0 Nutrición y dietología');
+    expect(f('Fonoaudiología (r)')).toBe('216-0 Fonoaudiología');
+    expect(f('Trabajo social en salud (r)')).toBe('314-0 Trabajo social');
+    expect(f('Guardia')).toBe('35 Emergencia - Guardia');
+    expect(f('Oncología clínica')).toBe('45 Oncología');
+    // Orden de InfoSalud: por código y especificación
+    expect(filaInfoSalud('Cardiología')!.orden).toBeLessThan(filaInfoSalud('Medicina General')!.orden);
+    expect(filaInfoSalud('Medicina General')!.orden).toBeLessThan(filaInfoSalud('Medicina Familiar')!.orden);
+  });
+  it('usa la unidad jerárquica cuando la especialidad es general (criterio de Juan)', () => {
+    const f = (esp: string, unidad: string, turno: Turno | '' = '') => filaInfoSalud(esp, turno, unidad)?.codigo ?? null;
+    // En Servicio de Clínica Médica todo va a 99, sea cual sea el título
+    for (const esp of ['Médico', 'Emergentologia', 'Medicina del trabajo', 'Salud pública', 'Cirugía general'])
+      expect(f(esp, 'Servicio de Clínica Médica')).withContext(esp).toBe('99-0');
+    expect(f('Médico', 'Servicio de Clínica Médica', 'vespertino')).toBe('99-50');
+    expect(f('Médico', 'Servicio de Medicina de Familia')).toBe('99-3');
+    // Manda la especialidad si es de la lista
+    expect(f('Medicina general y/o medicina de familia', 'Servicio de Pediatría')).toBe('99-3');
+    expect(f('Obstetricia', 'Servicio de Tocoginecología')).toBe('42-42');
+    expect(f('licenciado en obstetricia', 'Servicio de Obstetricia')).toBe('42-42');
+    expect(f('Psicología (r)', 'Servicio de PPMI')).toBe('57-0');
+    expect(f('trabajador social', 'Servicio de PPMI')).toBe('314-0');
+    // Sin especialidad útil ni unidad: no se sabe, no va
+    expect(f('Médico', '')).toBeNull();
+    expect(f('Cirugía general', '')).toBeNull();
+  });
+  it('deja afuera lo que no es consultorio externo de InfoSalud', () => {
+    for (const [esp, uni] of [
+      ['Enfermería', ''],
+      ['Odontología (r)', 'Servicio de Odontopediatría'],
+      ['Bioquímica clínica', 'Servicio de Laboratorio'],
+      ['Gestión de calidad en el laboratorio', 'Servicio de Laboratorio'],
+      ['Radiología (r)', 'Servicio de Diagnóstico por Imágenes'],
+      ['técnico radiólogo', ''],
+      ['Diagnóstico por imágenes', 'Servicio de Diagnóstico por Imágenes'],
+      ['agente sanitario', ''],
+      ['Médico', 'Servicio de Odontología'],
+    ])
+      expect(filaInfoSalud(esp, '', uni)).withContext(esp).toBeNull();
+  });
+  it('pide turno solo en los servicios que InfoSalud separa en mañana y tarde', () => {
+    for (const s of ['Medicina General', 'Medicina de Familia', 'Pediatría', 'Tocoginecología', 'Oftalmología', 'Traumatología'])
+      expect(tieneVespertino(s)).withContext(s).toBeTrue();
+    expect(tieneVespertino('Médico', 'Servicio de Clínica Médica')).toBeTrue();
+    for (const s of ['Cardiología', 'Psicología', 'Fonoaudiología', 'Obstetricia', 'Cirugía general', 'Guardia', 'Enfermería'])
+      expect(tieneVespertino(s)).withContext(s).toBeFalse();
+  });
+  it('suma las horas de cada fila en su profesión, con Médicos primero', () => {
+    const r = horasPorProfesion([
+      { servicio: 'Psicología', valores: { has: 20 } },
+      { servicio: 'Clínica vespertina', valores: { has: 12, hot: 2 } },
+      { servicio: 'Pediatría', valores: { has: 30.5 } },
+      { servicio: 'Fonoaudiología', valores: {} },
+    ]);
+    expect(r.profesiones.map((p) => [p.profesion, p.asistenciales])).toEqual([
+      ['Médicos', 42.5],
+      ['Fonoaudiología', 0],
+      ['Psicología', 20],
+    ]);
+    expect(r.profesiones[0].servicios.map((s) => s.servicio)).toEqual(['Clínica vespertina', 'Pediatría']);
+    expect([r.asistenciales, r.otras]).toEqual([62.5, 2]);
   });
 });

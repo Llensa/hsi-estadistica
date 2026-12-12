@@ -34,6 +34,36 @@ function valoresDistintos(filas: Fila[], columna: 'especialidad'): string[] {
   return [...vistos.values()];
 }
 
+/** Valor más frecuente (no vacío) de una columna */
+function masFrecuente(filas: Fila[], columna: 'unidad' | 'establecimiento'): string {
+  const cuenta = new Map<string, { v: string; n: number }>();
+  for (const f of filas) {
+    const v = texto(valor(indexarFila(f), columna));
+    const k = normClave(v);
+    if (!k) continue;
+    const c = cuenta.get(k) ?? { v, n: 0 };
+    c.n++;
+    cuenta.set(k, c);
+  }
+  return [...cuenta.values()].sort((a, b) => b.n - a.n)[0]?.v ?? '';
+}
+
+/**
+ * Separa las filas por establecimiento (un archivo puede traer más de un CAPS).
+ * Las filas sin establecimiento van con el más frecuente del archivo.
+ */
+export function separarPorEstablecimiento(filas: Fila[]): Fila[][] {
+  const principal = normClave(masFrecuente(filas, 'establecimiento'));
+  const grupos = new Map<string, Fila[]>();
+  for (const f of filas) {
+    const k = normClave(texto(valor(indexarFila(f), 'establecimiento'))) || principal;
+    const g = grupos.get(k);
+    if (g) g.push(f);
+    else grupos.set(k, [f]);
+  }
+  return [...grupos.values()];
+}
+
 /**
  * Separa las filas por la columna 'Profesional'.
  * - Si hay un solo profesional, las filas sin profesional quedan con él.
@@ -144,7 +174,8 @@ export async function parseArchivo(file: File): Promise<ReporteProfesional[]> {
   const filaEncabezado = encabezado.fila + 1;
   const archivoId = nuevoId();
   const nombreBase = file.name.replace(/\.[^.]+$/, '');
-  const grupos = agruparPorProfesional(filas);
+  // Un profesional que atiende en dos CAPS queda con una planilla por CAPS
+  const grupos = separarPorEstablecimiento(filas).flatMap(agruparPorProfesional);
 
   return grupos.map((g) => {
     const avisos = [...avisosColumnas];
@@ -164,6 +195,7 @@ export async function parseArchivo(file: File): Promise<ReporteProfesional[]> {
       establecimiento: primerValor(g.filas, 'establecimiento') || primerValor(filas, 'establecimiento'),
       departamento: primerValor(g.filas, 'departamento') || primerValor(filas, 'departamento'),
       especialidad: valoresDistintos(g.filas, 'especialidad').join(', '),
+      unidad: masFrecuente(g.filas, 'unidad'),
       profesional,
       filaEncabezado,
       hoja: encabezado.hoja,

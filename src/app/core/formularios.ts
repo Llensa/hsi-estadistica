@@ -1,7 +1,8 @@
-import { Injectable, computed, inject } from '@angular/core';
+import { Injectable, computed, inject, type Signal } from '@angular/core';
 import { procesarPacientes } from './calculos';
 import { Estado } from './estado';
 import { horasDelMes } from './horario';
+import { filaInfoSalud, noEsConsultorio, tieneVespertino, type FilaInfoSalud, type Turno } from './infosalud';
 import { contarEstudios } from './imagenes';
 import { filasDelMes, servicioDe } from './periodo';
 import { Registros } from './registros';
@@ -71,6 +72,16 @@ export interface Volcado {
 
 export { servicioDe };
 
+/** Lo que sale de HSI para un profesional en el mes (sin lo escrito a mano) */
+interface DesdeHsi {
+  reporte: ReporteProfesional;
+  periodo: string;
+  auto: Valores[];
+  diasConAtencion: number;
+  sinSexo: number;
+  embarazoSinTrimestre: number;
+}
+
 function sumar(destino: Valores, origen: Valores): void {
   for (const [k, v] of Object.entries(origen)) destino[k] = (destino[k] ?? 0) + v;
 }
@@ -95,74 +106,161 @@ export class Formularios {
   private readonly estado = inject(Estado);
   private readonly registros = inject(Registros);
 
-  /** Planillas que tienen atenciones en el mes elegido */
-  readonly reportesDelMes = computed(() => {
-    const p = this.registros.periodo();
-    return this.estado.reportesProfesionales().filter((r) => r.periodos.includes(p));
+  /**
+   * Unidad jerárquica de cada planilla. Si en este CAPS ninguna fila la trae, se usa la del mismo
+   * profesional en otro archivo o CAPS (el que atiende en Clínica Médica en un CAPS es clínico en el otro).
+   */
+  private readonly unidades = computed(() => {
+    const todas = this.estado.reportesProfesionales();
+    const porProfesional = new Map<string, string>();
+    for (const r of todas) if (r.unidad && !porProfesional.has(r.claveProfesional)) porProfesional.set(r.claveProfesional, r.unidad);
+    return new Map(todas.map((r) => [r.id, r.unidad || porProfesional.get(r.claveProfesional) || '']));
   });
 
-  /** Volcado de cada profesional del mes (solo los días de ese mes) */
-  readonly volcados = computed<Volcado[]>(() => {
+  unidadDe(r: ReporteProfesional): string {
+    return this.unidades().get(r.id) ?? r.unidad ?? '';
+  }
+
+  /** Planillas del CAPS elegido que tienen atenciones en el mes */
+  readonly reportesDelMes = computed(() => {
+    const p = this.registros.periodo();
+    return this.estado.reportes().filter((r) => r.periodos.includes(p));
+  });
+
+  /**
+   * Lo que sale de HSI para cada profesional del mes. Depende solo de los archivos y del mes:
+   * escribir horas o corregir una celda no vuelve a leer las atenciones. Antes cada tecla
+   * recalculaba las atenciones de todos los profesionales y la pantalla se trababa.
+   */
+  private readonly desdeHsi = computed<DesdeHsi[]>(() => {
     const periodo = this.registros.periodo();
     return this.reportesDelMes().map((r) => {
       const { matriz } = procesarPacientes(filasDelMes(r, periodo), r.filaEncabezado);
-      const alcance = this.registros.delMes(`volcado:${r.claveProfesional}:${servicioDe(r)}`);
-      const alcanceHorario = `horario:${r.claveProfesional}:${servicioDe(r)}`;
-      const horas = horasDelMes(
-        Array.from({ length: 7 }, (_, d) => this.registros.num(alcanceHorario, `d${d}`)),
-        periodo
-      );
-      const dias = automaticos(matriz).map((auto, i) => {
-        const v: Valores = {};
-        if (horas[i]) auto['has'] = horas[i];
-        // Lo calculado (HSI u horario) se puede corregir en la hoja: manda lo escrito
-        for (const c of COLUMNAS_VOLCADO) v[c] = this.registros.numO(alcance, `${i + 1}:${c}`, auto[c]);
-        return v;
-      });
-      const total: Valores = {};
-      dias.forEach((d) => sumar(total, d));
-      const diasConAtencion = matriz.filter((d) => d.N + d.R > 0).length;
-      const sinSexo = matriz.reduce(
-        (a, d) => a + RANGOS.reduce((b, rg) => b + d['Sin Especificar'][rg], 0),
-        0
-      );
-      const embarazoSinTrimestre = matriz.reduce((a, d) => a + (d.programas['emb?'] ?? 0), 0);
       return {
         reporte: r,
-        servicio: servicioDe(r),
-        alcance,
-        alcanceHorario,
-        dias,
-        total,
-        diasConAtencion,
-        sinSexo,
-        embarazoSinTrimestre,
+        periodo,
+        auto: automaticos(matriz),
+        diasConAtencion: matriz.filter((d) => d.N + d.R > 0).length,
+        sinSexo: matriz.reduce(
+          (a, d) => a + RANGOS.reduce((b, rg) => b + d['Sin Especificar'][rg], 0),
+          0
+        ),
+        embarazoSinTrimestre: matriz.reduce((a, d) => a + (d.programas['emb?'] ?? 0), 0),
       };
     });
   });
 
+  /**
+   * Un cálculo por profesional: al escribir en el volcado de uno, los demás no se recalculan.
+   * Se guarda por cada resultado de HSI, así al cambiar de mes o de archivos se arma de nuevo.
+   */
+  private readonly porProfesional = new WeakMap<DesdeHsi, Signal<Volcado>>();
+
+  /** Volcado de cada profesional del mes (solo los días de ese mes): HSI + horario + lo escrito a mano */
+  readonly volcados = computed<Volcado[]>(() =>
+    this.desdeHsi().map((h) => {
+      let c = this.porProfesional.get(h);
+      if (!c) {
+        c = computed(() => this.armarVolcado(h));
+        this.porProfesional.set(h, c);
+      }
+      return c();
+    })
+  );
+
+  private armarVolcado(h: DesdeHsi): Volcado {
+    const { reporte: r, periodo, auto: autoDias, diasConAtencion, sinSexo, embarazoSinTrimestre } = h;
+    const alcance = this.registros.delMes(`volcado:${r.claveProfesional}:${servicioDe(r)}`);
+    const alcanceHorario = this.registros.delCaps(`horario:${r.claveProfesional}:${servicioDe(r)}`);
+    const horas = horasDelMes(
+      Array.from({ length: 7 }, (_, d) => this.registros.num(alcanceHorario, `d${d}`)),
+      periodo
+    );
+    const dias = autoDias.map((base, i) => {
+      const auto: Valores = horas[i] ? { ...base, has: horas[i] } : base;
+      const v: Valores = {};
+      // Lo calculado (HSI u horario) se puede corregir en la hoja: manda lo escrito
+      for (const c of COLUMNAS_VOLCADO) v[c] = this.registros.numO(alcance, `${i + 1}:${c}`, auto[c]);
+      return v;
+    });
+    const total: Valores = {};
+    dias.forEach((d) => sumar(total, d));
+    return {
+      reporte: r,
+      servicio: servicioDe(r),
+      alcance,
+      alcanceHorario,
+      dias,
+      total,
+      diasConAtencion,
+      sinSexo,
+      embarazoSinTrimestre,
+    };
+  }
+
   /** Ecografías y radiografías del mes que trae HSI (solo conteos) */
   readonly estudios = computed(() => contarEstudios(this.reportesDelMes(), this.registros.periodo()));
 
-  /** Resumen Estadístico Mensual: una fila por servicio */
+  /** Profesionales de servicios que InfoSalud separa en mañana y tarde, sin turno marcado */
+  readonly sinTurno = computed(() =>
+    this.volcados()
+      .filter((v) => tieneVespertino(v.servicio, this.unidadDe(v.reporte)) && !this.turnoDe(v))
+      .map((v) => v.reporte.profesional)
+  );
+
+  /** Turno marcado en el Volcado (se guarda con la carga horaria, sin mes) */
+  turnoDe(v: Volcado): Turno | '' {
+    const t = this.registros.get(v.alcanceHorario, 'turno');
+    return t === 'matutino' || t === 'vespertino' ? t : '';
+  }
+
+  /** Resumen Estadístico Mensual: una fila por servicio y especificación de InfoSalud */
   readonly resumen = computed(() => {
-    const porServicio = new Map<string, Volcado[]>();
+    const porServicio = new Map<string, { info: FilaInfoSalud; lista: Volcado[] }>();
+    /** Los que no son consultorio externo de InfoSalud (enfermería, odontología, laboratorio...) */
+    const fuera: Volcado[] = [];
     for (const v of this.volcados()) {
-      porServicio.set(v.servicio, [...(porServicio.get(v.servicio) ?? []), v]);
+      const info = filaInfoSalud(v.servicio, this.turnoDe(v), this.unidadDe(v.reporte));
+      if (!info) {
+        fuera.push(v);
+        continue;
+      }
+      const grupo = porServicio.get(info.fila) ?? { info, lista: [] };
+      grupo.lista.push(v);
+      porServicio.set(info.fila, grupo);
     }
-    const filas = [...porServicio.entries()]
-      .sort(([a], [b]) => a.localeCompare(b, 'es'))
-      .map(([servicio, lista]) => {
+    const filas = [...porServicio.values()]
+      .sort((a, b) => a.info.orden - b.info.orden || a.info.fila.localeCompare(b.info.fila, 'es'))
+      .map(({ info, lista }) => {
         const t: Valores = {};
         lista.forEach((v) => sumar(t, v.total));
         t['masc'] = CELDAS_EDAD.filter((c) => c.sexo === 'M').reduce((a, c) => a + (t[c.id] ?? 0), 0);
         t['fem'] = CELDAS_EDAD.filter((c) => c.sexo === 'F').reduce((a, c) => a + (t[c.id] ?? 0), 0);
         t['total'] = (t['N'] ?? 0) + (t['R'] ?? 0);
         const sinSexo = lista.reduce((a, v) => a + v.sinSexo, 0);
-        return { servicio, profesionales: lista.map((v) => v.reporte.profesional), valores: t, sinSexo };
+        return {
+          servicio: info.fila,
+          codigo: info.codigo,
+          profesionales: lista.map((v) => v.reporte.profesional),
+          valores: t,
+          sinSexo,
+        };
       });
     const total: Valores = {};
     filas.forEach((f) => sumar(total, f.valores));
-    return { filas, total };
+    // Para los avisos: especialidad -> profesionales que quedaron afuera
+    const contar = (lista: Volcado[]) => {
+      const m = new Map<string, number>();
+      for (const v of lista) m.set(v.servicio, (m.get(v.servicio) ?? 0) + 1);
+      return [...m].map(([servicio, profesionales]) => ({ servicio, profesionales }));
+    };
+    const noVan = fuera.filter((v) => noEsConsultorio(v.servicio, this.unidadDe(v.reporte)));
+    return {
+      filas,
+      total,
+      afuera: contar(noVan),
+      /** Especialidad general ('Médico') sin unidad jerárquica en HSI: no se sabe a qué servicio va */
+      sinServicio: fuera.filter((v) => !noVan.includes(v)).map((v) => `${v.reporte.profesional} (${v.servicio})`),
+    };
   });
 }
