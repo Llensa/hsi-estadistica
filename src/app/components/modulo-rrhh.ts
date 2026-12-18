@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Confirmacion } from '../core/confirmacion';
 import { Estado } from '../core/estado';
-import { Formularios, servicioDe } from '../core/formularios';
+import { Formularios } from '../core/formularios';
 import { Registros } from '../core/registros';
 import { BarraFormulario } from './barra-formulario';
 import { Campo } from './campo';
@@ -31,31 +31,34 @@ const nuevoId = () => Math.random().toString(36).slice(2, 8);
   template: `
     <app-barra-formulario
       titulo="Resumen Diario Mensual de Recursos Humanos"
-      descripcion="Una planilla por servicio. Agregá a cada persona y cargá sus horas por día en la hoja; los totales por actividad y el total general se calculan solos. Se imprimen 7 personas por hoja."
+      descripcion="Una planilla por especialidad, con las mismas divisiones del Resumen estadístico mensual (servicio, código y turno de InfoSalud). Odontología, enfermería, laboratorio y lo que no va en el Resumen tienen su propia planilla. Las horas asistenciales salen del Volcado de cada profesional (en verde); escribí encima para corregirlas. Se imprimen 7 personas por hoja."
       etiquetaImprimir="Imprimir RRHH"
       [alcances]="[a()]"
     >
       <div class="flex flex-wrap items-end gap-3 text-sm">
         <label class="flex flex-col gap-1">
-          <span class="font-medium text-slate-700">Planilla (servicio)</span>
+          <span class="font-medium text-slate-700">Planilla (especialidad)</span>
           <select
             [value]="planilla()"
             (change)="planillaElegida.set($any($event.target).value)"
             class="rounded-md border border-slate-300 bg-white px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
           >
-            @for (p of planillas(); track p) {
+            @for (p of planillasOrdenadas(); track p) {
               <option [value]="p" [selected]="p === planilla()">{{ nombrePlanilla(p) }}</option>
             }
           </select>
         </label>
         <button type="button" (click)="agregarPlanilla()" [class]="boton">Nueva planilla</button>
+        @if (planillas().length > 1 || personas().length > 0) {
+          <button type="button" (click)="quitarPlanilla()" [class]="botonQuitar">Quitar planilla</button>
+        }
         <button type="button" (click)="agregarPersona()" [class]="botonPrincipal">Agregar persona</button>
         @if (formularios.reportesDelMes().length > 0) {
           <button
             type="button"
             (click)="traerDeHsi()"
             [class]="boton"
-            title="Arma una planilla por servicio con los profesionales que atendieron en el mes. No borra nada de lo cargado."
+            title="Arma una planilla por cada división del Resumen mensual (y Odontología, Enfermería... aparte) con los profesionales que atendieron en el mes. No borra nada de lo cargado."
           >
             Traer profesionales de HSI
           </button>
@@ -65,6 +68,25 @@ const nuevoId = () => Math.random().toString(36).slice(2, 8);
         <p class="text-sm text-slate-600" role="status">
           {{ traidos() === 0 ? 'Ya estaban todos los profesionales del mes.' : 'Se agregaron ' + traidos() + ' profesionales. Revisá cada planilla y cargá las horas.' }}
         </p>
+      }
+      @if (division(); as d) {
+        @if (d.enResumen) {
+          <p
+            class="rounded-lg border p-3 text-sm"
+            [class]="difiere() ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-teal-200 bg-teal-50 text-teal-900'"
+          >
+            Esta planilla es la fila {{ d.codigo ? d.codigo + ' ' : '' }}{{ d.nombre }} del Resumen mensual.
+            Horas asistenciales: {{ fmt(totalGeneralAct('asis')) }} acá y {{ fmt(horasResumen()) }} en el Resumen.
+            @if (difiere()) {
+              No coinciden: revisá las horas corregidas a mano acá o en el Volcado de cada profesional.
+            }
+          </p>
+        } @else {
+          <p class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+            {{ d.nombre }} no va en el Resumen mensual (no es consultorio externo de InfoSalud), pero sus horas se
+            informan en Recursos humanos.
+          </p>
+        }
       }
       @if (personas().length > 0) {
         <ul class="flex flex-wrap gap-2 text-sm">
@@ -185,7 +207,7 @@ const nuevoId = () => Math.random().toString(36).slice(2, 8);
                   @for (d of dias; track d) {
                     <td>
                       @if (p) {
-                        <app-campo [alcance]="al" [campo]="p + ':' + act.id + ':' + d" [etiqueta]="act.etiqueta + ' día ' + d" />
+                        <app-campo [alcance]="al" [campo]="p + ':' + act.id + ':' + d" [auto]="auto(p, act.id, d)" [etiqueta]="act.etiqueta + ' día ' + d" />
                       }
                     </td>
                   }
@@ -256,19 +278,24 @@ export class ModuloRrhh {
   protected readonly formularios = inject(Formularios);
   protected readonly traidos = signal<number | null>(null);
 
-  /** Una planilla por servicio con los profesionales de HSI del mes (solo agrega lo que falta) */
+  /**
+   * Una planilla por cada división del Resumen mensual (y Odontología, Enfermería, Laboratorio...
+   * aparte) con los profesionales de HSI del mes. Solo agrega lo que falta: no borra nada.
+   */
   protected traerDeHsi(): void {
-    const porServicio = new Map<string, Set<string>>();
-    for (const r of this.formularios.reportesDelMes()) {
-      const s = servicioDe(r);
-      porServicio.set(s, (porServicio.get(s) ?? new Set()).add(r.profesional));
-    }
+    const norm = (x: string) => x.trim().toLowerCase();
     let planillas = this.planillas();
     let agregados = 0;
     let primera = '';
-    for (const [servicio, nombres] of [...porServicio.entries()].sort(([a], [b]) => a.localeCompare(b, 'es'))) {
-      const norm = (x: string) => x.trim().toLowerCase();
-      let id = planillas.find((p) => norm(this.registros.get(this.registros.delMes(`rrhh:${p}`), 'servicio')) === norm(servicio));
+    for (const { division, volcados } of this.formularios.divisionesRrhh()) {
+      const servicio = division.codigo ? `${division.codigo} ${division.nombre}` : division.nombre;
+      let id = planillas.find((p) => {
+        const al = this.registros.delMes(`rrhh:${p}`);
+        return (
+          norm(this.registros.get(al, 'division')) === norm(division.nombre) ||
+          norm(this.registros.get(al, 'servicio')) === norm(servicio)
+        );
+      });
       if (!id) {
         // Se aprovecha la planilla vacía del principio
         const vacia = planillas.find((p) => !this.registros.tieneDatos(this.registros.delMes(`rrhh:${p}`)));
@@ -277,15 +304,27 @@ export class ModuloRrhh {
         this.registros.set(this.registros.delMes(`rrhh:${id}`), 'servicio', servicio);
       }
       const al = this.registros.delMes(`rrhh:${id}`);
+      this.registros.set(al, 'division', division.nombre);
       const lista = this.registros.get(al, 'personas');
       const personas = lista ? lista.split(',') : [];
-      const ya = new Set(personas.map((p) => norm(this.registros.get(al, `${p}:nombre`))));
-      for (const nombre of nombres) {
-        if (ya.has(norm(nombre))) continue;
+      const yaNombres = new Set(personas.map((p) => norm(this.registros.get(al, `${p}:nombre`))));
+      const yaClaves = new Set(personas.map((p) => this.registros.get(al, `${p}:vol`)).filter(Boolean));
+      for (const v of volcados) {
+        const clave = this.formularios.claveVolcado(v);
+        if (yaClaves.has(clave)) continue;
+        const mismo = personas.find((p) => norm(this.registros.get(al, `${p}:nombre`)) === norm(v.reporte.profesional));
+        if (mismo) {
+          // Ya estaba cargado a mano: se une a su Volcado para sugerir las horas
+          if (!this.registros.get(al, `${mismo}:vol`)) this.registros.set(al, `${mismo}:vol`, clave);
+          continue;
+        }
+        if (yaNombres.has(norm(v.reporte.profesional))) continue;
         const p = nuevoId();
         personas.push(p);
-        this.registros.set(al, `${p}:nombre`, nombre);
-        this.registros.set(al, `${p}:prof`, servicio);
+        this.registros.set(al, `${p}:nombre`, v.reporte.profesional);
+        this.registros.set(al, `${p}:prof`, v.servicio);
+        this.registros.set(al, `${p}:vol`, clave);
+        yaClaves.add(clave);
         agregados++;
       }
       this.registros.set(al, 'personas', personas.join(','));
@@ -296,11 +335,62 @@ export class ModuloRrhh {
     this.traidos.set(agregados);
   }
 
+  /** Horas sugeridas desde el Volcado: asistenciales y otras de ese día (null si no hay) */
+  protected auto(p: string | null, act: string, d: number): number | null {
+    if (!p || act === 'inv') return null;
+    const clave = this.registros.get(this.a(), `${p}:vol`);
+    const v = clave ? this.formularios.volcadoPorClave().get(clave) : undefined;
+    const horas = v?.dias[d - 1]?.[act === 'asis' ? 'has' : 'hot'];
+    return horas ? horas : null;
+  }
+
+  /** División de la planilla elegida (si salió de HSI) */
+  protected readonly division = computed(() => {
+    const nombre = this.registros.get(this.a(), 'division');
+    return nombre ? (this.formularios.divisionesRrhh().find((g) => g.division.nombre === nombre)?.division ?? null) : null;
+  });
+
+  /** Horas asistenciales de la misma fila en el Resumen mensual */
+  protected readonly horasResumen = computed(() => {
+    const d = this.division();
+    return this.formularios.resumen().filas.find((f) => f.servicio === d?.nombre)?.valores['has'] ?? 0;
+  });
+
+  protected readonly difiere = computed(() => Math.abs(this.totalGeneralAct('asis') - this.horasResumen()) > 0.01);
+
+  /** Planillas en el orden del Resumen; las que se armaron a mano, al final */
+  protected readonly planillasOrdenadas = computed(() => {
+    const orden = new Map(this.formularios.divisionesRrhh().map((g, i) => [g.division.nombre, i]));
+    const pos = (p: string) => orden.get(this.registros.get(this.registros.delMes(`rrhh:${p}`), 'division')) ?? Infinity;
+    return [...this.planillas()].sort((a, b) => pos(a) - pos(b));
+  });
+
+  /** 12 -> '12'; 7.5 -> '7,5' */
+  protected fmt(n: number): string {
+    return (Math.round(n * 10) / 10).toLocaleString('es-AR');
+  }
+
+  protected async quitarPlanilla(): Promise<void> {
+    const id = this.planilla();
+    const r = await this.confirmacion.pedir({
+      titulo: `¿Quitar la planilla ${this.nombrePlanilla(id)}?`,
+      mensaje: 'Se borran las personas y las horas cargadas en esta planilla del mes.',
+      opciones: [{ id: 'si', etiqueta: 'Quitar', peligro: true }],
+    });
+    if (r !== 'si') return;
+    this.registros.borrar(this.a());
+    const quedan = this.planillas().filter((p) => p !== id);
+    this.registros.set(this.registros.delMes('rrhh'), 'planillas', (quedan.length ? quedan : ['p1']).join(','));
+    this.planillaElegida.set(quedan[0] ?? 'p1');
+  }
+
   protected readonly dias = DIAS;
   protected readonly actividades = ACTIVIDADES;
   protected readonly tipos = TIPOS;
   protected readonly boton =
     'rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600';
+  protected readonly botonQuitar =
+    'rounded-md border border-slate-300 bg-white px-3 py-2 text-red-700 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600';
   protected readonly botonPrincipal =
     'rounded-md bg-teal-700 px-3 py-2 font-medium text-white hover:bg-teal-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2';
 
@@ -373,16 +463,17 @@ export class ModuloRrhh {
     this.registros.set(this.a(), `tipo:${id}`, this.marcado(id) ? '' : 'X');
   }
 
-  private n(campo: string): number {
-    return this.registros.num(this.a(), campo);
+  /** Lo escrito a mano o, si no, lo que sugiere el Volcado */
+  private n(p: string, act: string, d: number): number {
+    return this.registros.numO(this.a(), `${p}:${act}:${d}`, this.auto(p, act, d) ?? undefined);
   }
 
   protected totalAct(p: string, act: string): number {
-    return DIAS.reduce((s, d) => s + this.n(`${p}:${act}:${d}`), 0);
+    return DIAS.reduce((s, d) => s + this.n(p, act, d), 0);
   }
 
   protected totalDia(p: string, d: number): number {
-    return ACTIVIDADES.reduce((s, act) => s + this.n(`${p}:${act.id}:${d}`), 0);
+    return ACTIVIDADES.reduce((s, act) => s + this.n(p, act.id, d), 0);
   }
 
   protected totalPersona(p: string): number {

@@ -1,5 +1,7 @@
 import { normClave } from './columnas';
 
+export const DIAGNOSTICO_POR_IMAGEN = 'Diagnóstico por imagen';
+
 /**
  * Servicios de InfoSalud: código de servicio y especificación (turno o rama), tal como aparecen en
  * el selector donde se sube el Resumen Estadístico Mensual (lista pasada por Juan, 11-dic-2026).
@@ -14,7 +16,8 @@ interface Especificacion {
 }
 
 interface ServicioInfoSalud {
-  codigo: number;
+  /** null: InfoSalud no tiene un código confirmado (se completa a mano en el Resumen) */
+  codigo: number | null;
   /** Palabras (normalizadas con normClave) que lo identifican en la especialidad o la unidad de HSI */
   claves: string[];
   /** Fila cuando InfoSalud no tiene especificación confirmada */
@@ -30,6 +33,12 @@ interface ServicioInfoSalud {
  * 'Psicología clínica' en psicología). Clínica general va al final: 'clínica' aparece en otros nombres.
  */
 const SERVICIOS: ServicioInfoSalud[] = [
+  {
+    // Ecografía y radiología juntas (Juan, 18-dic-2026). Primero: 'Ecografía obstétrica' es de imágenes.
+    codigo: null,
+    claves: ['imagen', 'ecograf', 'radiolog', 'rayos', 'tomograf', 'mamograf'],
+    nombre: DIAGNOSTICO_POR_IMAGEN,
+  },
   {
     codigo: 41,
     claves: ['tocoginecolog', 'ginecolog'],
@@ -108,22 +117,35 @@ const SERVICIOS: ServicioInfoSalud[] = [
 ];
 
 /**
+ * Odontología con todos sus nombres en HSI. 'Estomatología' o 'Cirugía bucomaxilofacial' no dicen
+ * 'odontología' y caían en Clínica general (por la unidad) o en Traumatología.
+ */
+const ODONTOLOGIA = [
+  'odonto',
+  'estomatolog',
+  'bucomaxilo',
+  'buco maxilo',
+  'dental',
+  'dentist',
+  'endodonc',
+  'periodonc',
+  'ortodonc',
+  'implantolog',
+];
+
+/**
  * Lo que no es consultorio externo en InfoSalud: no va en el Resumen aunque atienda en una
  * unidad que sí va (Juan, 11-dic-2026). Se revisa antes que la lista ('bioquímica clínica').
+ * Cada grupo tiene su propia planilla de Recursos humanos.
  */
-const NO_VAN = [
-  'enfermer',
-  'odontolog',
-  'odontopediatr',
-  'bioquim',
-  'laboratorio',
-  'radiolog',
-  'imagen',
-  'ecograf',
-  'agente sanitario',
-  'kinesiolog',
-  'farmac',
-  'vacuna',
+const NO_VAN: { nombre: string; claves: string[] }[] = [
+  { nombre: 'Odontología', claves: ODONTOLOGIA },
+  { nombre: 'Enfermería', claves: ['enfermer'] },
+  { nombre: 'Laboratorio', claves: ['bioquim', 'laboratorio'] },
+  { nombre: 'Agente sanitario', claves: ['agente sanitario'] },
+  { nombre: 'Kinesiología', claves: ['kinesiolog'] },
+  { nombre: 'Farmacia', claves: ['farmac'] },
+  { nombre: 'Vacunatorio', claves: ['vacuna'] },
 ];
 
 /** HSI junta las especialidades de un profesional con coma: se usa la primera */
@@ -138,7 +160,11 @@ export interface FilaInfoSalud {
   orden: number;
 }
 
-const noVa = (texto: string): boolean => NO_VAN.some((c) => texto.includes(c));
+const grupoNoVa = (texto: string) => NO_VAN.find((g) => g.claves.some((c) => texto.includes(c)));
+const noVa = (texto: string): boolean => !!grupoNoVa(texto);
+
+/** ¿Es odontología? ('Odontopediatría', 'Estomatología', 'Cirugía bucomaxilofacial'...) */
+export const esOdontologia = (texto: string): boolean => ODONTOLOGIA.some((c) => normClave(texto).includes(c));
 
 function buscarEn(texto: string): ServicioInfoSalud | undefined {
   return SERVICIOS.find((x) => x.claves.some((c) => texto.includes(c)));
@@ -150,7 +176,7 @@ function buscarEn(texto: string): ServicioInfoSalud | undefined {
  *    va a Familia aunque atienda en Pediatría; 'Obstetricia' va a 42 aunque esté en Tocoginecología).
  * 2. Si la especialidad es genérica o no está ('Médico', 'Salud pública', 'Emergentología',
  *    'Cirugía general'), manda la unidad jerárquica ('Servicio de Clínica Médica' -> 99).
- * 3. Enfermería, odontología, laboratorio, imágenes... no van (null).
+ * 3. Enfermería, odontología, laboratorio... no van (null). Imágenes sí (Diagnóstico por imagen).
  */
 function buscar(especialidad: string, unidad: string): { s: ServicioInfoSalud; texto: string } | null {
   const esp = normClave(primeraEspecialidad(especialidad));
@@ -177,11 +203,37 @@ export function filaInfoSalud(especialidad: string, turno: Turno | '' = '', unid
   const manana = rama?.matutino ?? s.matutino;
   const tarde = rama ? rama.vespertino : s.vespertino;
   const esp = turno === 'vespertino' && tarde ? tarde : manana;
+  // Sin código de InfoSalud: al final, y el código se escribe a mano en el Resumen
+  if (s.codigo === null) return { fila: s.nombre, codigo: '', orden: 1_000_000 };
   if (!esp) return { fila: s.nombre, codigo: String(s.codigo), orden: s.codigo * 100 };
   return { fila: esp.nombre, codigo: `${s.codigo}-${esp.codigo}`, orden: s.codigo * 100 + esp.codigo };
 }
 
-/** ¿Es de lo que no se carga en InfoSalud (enfermería, odontología, laboratorio, imágenes...)? */
+export interface DivisionRrhh {
+  /** Nombre de la planilla: la fila del Resumen, o el grupo de lo que no va en el Resumen */
+  nombre: string;
+  /** Código de InfoSalud de la fila del Resumen ('' si no va o no tiene) */
+  codigo: string;
+  orden: number;
+  /** ¿Es una fila del Resumen Estadístico Mensual? */
+  enResumen: boolean;
+}
+
+/**
+ * Planilla de Recursos humanos de un profesional: las mismas divisiones que el Resumen
+ * (servicio, especificación y turno de InfoSalud). Lo que no va en el Resumen se agrupa aparte
+ * (Odontología, Enfermería, Laboratorio...) o, si no se reconoce, por su especialidad de HSI.
+ */
+export function divisionRrhh(especialidad: string, turno: Turno | '' = '', unidad = ''): DivisionRrhh {
+  const fila = filaInfoSalud(especialidad, turno, unidad);
+  if (fila) return { nombre: fila.fila, codigo: fila.codigo, orden: fila.orden, enResumen: true };
+  const grupo = grupoNoVa(normClave(primeraEspecialidad(especialidad))) ?? grupoNoVa(normClave(unidad));
+  if (grupo) return { nombre: grupo.nombre, codigo: '', orden: 2_000_000 + NO_VAN.indexOf(grupo), enResumen: false };
+  const nombre = primeraEspecialidad(especialidad) || 'Sin servicio informado';
+  return { nombre, codigo: '', orden: 3_000_000, enResumen: false };
+}
+
+/** ¿Es de lo que no se carga en InfoSalud (enfermería, odontología, laboratorio...)? */
 export function noEsConsultorio(especialidad: string, unidad = ''): boolean {
   const esp = normClave(primeraEspecialidad(especialidad));
   return noVa(esp) || (!buscarEn(esp) && noVa(normClave(unidad)));
