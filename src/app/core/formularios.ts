@@ -2,7 +2,15 @@ import { Injectable, computed, inject, type Signal } from '@angular/core';
 import { procesarPacientes } from './calculos';
 import { Estado } from './estado';
 import { horasDelMes } from './horario';
-import { filaInfoSalud, noEsConsultorio, tieneVespertino, type FilaInfoSalud, type Turno } from './infosalud';
+import {
+  divisionRrhh,
+  filaInfoSalud,
+  noEsConsultorio,
+  tieneVespertino,
+  type DivisionRrhh,
+  type FilaInfoSalud,
+  type Turno,
+} from './infosalud';
 import { contarEstudios } from './imagenes';
 import { filasDelMes, servicioDe } from './periodo';
 import { Registros } from './registros';
@@ -213,6 +221,31 @@ export class Formularios {
     const t = this.registros.get(v.alcanceHorario, 'turno');
     return t === 'matutino' || t === 'vespertino' ? t : '';
   }
+
+  /** Clave que une a un profesional del mes con su Volcado (y con su renglón de Recursos humanos) */
+  claveVolcado(v: Volcado): string {
+    return `${v.reporte.claveProfesional}:${v.servicio}`;
+  }
+
+  /** Volcados del mes por clave, para que Recursos humanos sugiera las horas de cada día */
+  readonly volcadoPorClave = computed(() => new Map(this.volcados().map((v) => [this.claveVolcado(v), v])));
+
+  /**
+   * Recursos humanos: las mismas divisiones que el Resumen (servicio, especificación y turno),
+   * más Odontología, Enfermería, Laboratorio... que no van en el Resumen. En orden de InfoSalud.
+   */
+  readonly divisionesRrhh = computed(() => {
+    const porNombre = new Map<string, { division: DivisionRrhh; volcados: Volcado[] }>();
+    for (const v of this.volcados()) {
+      const division = divisionRrhh(v.servicio, this.turnoDe(v), this.unidadDe(v.reporte));
+      const g = porNombre.get(division.nombre) ?? { division, volcados: [] };
+      g.volcados.push(v);
+      porNombre.set(division.nombre, g);
+    }
+    return [...porNombre.values()].sort(
+      (a, b) => a.division.orden - b.division.orden || a.division.nombre.localeCompare(b.division.nombre, 'es')
+    );
+  });
 
   /** Resumen Estadístico Mensual: una fila por servicio y especificación de InfoSalud */
   readonly resumen = computed(() => {

@@ -26,7 +26,7 @@ import { horasDelMes } from './horario';
 import { horasPorProfesion, profesionDe } from './horas-profesion';
 import { separarPorEstablecimiento } from './parse-reporte';
 import { PRESTACIONES_LAB, atencionesLaboratorio, esLaboratorio } from './laboratorio';
-import { filaInfoSalud, tieneVespertino, type Turno } from './infosalud';
+import { divisionRrhh, filaInfoSalud, tieneVespertino, type Turno } from './infosalud';
 import { programasDeAtencion } from './programas';
 import { codigoEcografia, codigoRadiologia, contarEstudios } from './imagenes';
 import { leerGuardado, limpiarDatos } from './registros';
@@ -476,6 +476,8 @@ describe('horas por profesión (Resumen)', () => {
     expect(profesionDe('Obstetricia')).toBe('Obstetricia');
     expect(profesionDe('Psicología - Psicopedagogía')).toBe('Psicología');
     expect(profesionDe('Atención embarazo y parto (lic. en obstetricia)')).toBe('Obstetricia');
+    expect(profesionDe('Diagnóstico por imagen')).toBe('Diagnóstico por imagen');
+    expect(profesionDe('Estomatología')).toBe('Odontología');
   });
   it('arma las filas del Resumen con los servicios y códigos de InfoSalud', () => {
     const f = (esp: string, turno: Turno | '' = '', unidad = '') => {
@@ -527,13 +529,55 @@ describe('horas por profesión (Resumen)', () => {
       ['Odontología (r)', 'Servicio de Odontopediatría'],
       ['Bioquímica clínica', 'Servicio de Laboratorio'],
       ['Gestión de calidad en el laboratorio', 'Servicio de Laboratorio'],
-      ['Radiología (r)', 'Servicio de Diagnóstico por Imágenes'],
-      ['técnico radiólogo', ''],
-      ['Diagnóstico por imágenes', 'Servicio de Diagnóstico por Imágenes'],
       ['agente sanitario', ''],
       ['Médico', 'Servicio de Odontología'],
+      // Odontología con otros nombres no cae en Clínica general ni en Traumatología
+      ['Estomatología', 'Servicio de Clínica Médica'],
+      ['Cirugía y traumatología bucomaxilofacial', ''],
+      ['Ortodoncia', 'Servicio de Clínica Médica'],
+      ['Odontólogo', 'Servicio de Medicina de Familia'],
     ])
       expect(filaInfoSalud(esp, '', uni)).withContext(esp).toBeNull();
+  });
+  it('junta ecografía y radiología en la fila Diagnóstico por imagen (Juan, 18-dic-2026)', () => {
+    for (const [esp, uni] of [
+      ['Radiología (r)', 'Servicio de Diagnóstico por Imágenes'],
+      ['técnico radiólogo', ''],
+      ['Diagnóstico por imágenes', ''],
+      ['Ecografía obstétrica', ''],
+      ['Médico', 'Servicio de Diagnóstico por Imágenes'],
+    ]) {
+      const f = filaInfoSalud(esp, 'vespertino', uni);
+      expect(f?.fila).withContext(esp).toBe('Diagnóstico por imagen');
+      expect(f?.codigo).withContext(esp).toBe('');
+    }
+    // Al final del Resumen, después de las filas con código
+    expect(filaInfoSalud('Radiología')!.orden).toBeGreaterThan(filaInfoSalud('Trabajo social')!.orden);
+    expect(tieneVespertino('Radiología')).toBeFalse();
+  });
+  it('arma las planillas de Recursos humanos con las divisiones del Resumen', () => {
+    const d = (esp: string, turno: Turno | '' = '', uni = '') => {
+      const x = divisionRrhh(esp, turno, uni);
+      return `${x.codigo}|${x.nombre}|${x.enResumen}`;
+    };
+    expect(d('Medicina Familiar')).toBe('99-3|Medicina de familia|true');
+    expect(d('Pediatría', 'vespertino')).toBe('199-50|Pediatría vespertina|true');
+    expect(d('Médico', '', 'Servicio de Clínica Médica')).toBe('99-0|Clínica general|true');
+    expect(d('Ecografía')).toBe('|Diagnóstico por imagen|true');
+    // Odontología, aparte de Clínica general aunque atienda en esa unidad
+    expect(d('Odontología')).toBe('|Odontología|false');
+    expect(d('Estomatología', '', 'Servicio de Clínica Médica')).toBe('|Odontología|false');
+    expect(d('Médico', '', 'Servicio de Odontología')).toBe('|Odontología|false');
+    expect(d('Enfermería')).toBe('|Enfermería|false');
+    expect(d('Bioquímica clínica')).toBe('|Laboratorio|false');
+    // General sin unidad: por su especialidad de HSI
+    expect(d('Médico')).toBe('|Médico|false');
+    // Orden: primero las del Resumen, después odontología y el resto
+    const orden = (esp: string) => divisionRrhh(esp).orden;
+    expect(orden('Medicina Familiar')).toBeLessThan(orden('Radiología'));
+    expect(orden('Radiología')).toBeLessThan(orden('Odontología'));
+    expect(orden('Odontología')).toBeLessThan(orden('Enfermería'));
+    expect(orden('Enfermería')).toBeLessThan(orden('Médico'));
   });
   it('pide turno solo en los servicios que InfoSalud separa en mañana y tarde', () => {
     for (const s of ['Medicina General', 'Medicina de Familia', 'Pediatría', 'Tocoginecología', 'Oftalmología', 'Traumatología'])

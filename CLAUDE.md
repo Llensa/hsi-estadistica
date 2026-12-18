@@ -78,12 +78,20 @@ versión en `../respaldo-antes-de-limpieza-2026-12-05`.
     manda la unidad: Servicio de Clínica Médica -> 99-0, Servicio de Medicina de Familia -> 99-3.
   - Si en un CAPS ninguna fila trae la unidad, se usa la del mismo profesional en otro archivo o CAPS.
     Si no se sabe, no entra en el Resumen y se avisa.
-  - Solo consultorios externos: enfermería, odontología, laboratorio, imágenes/radiología y agente
-    sanitario no van (se avisa cuáles quedaron afuera; sus volcados siguen).
+  - Solo consultorios externos: enfermería, odontología, laboratorio y agente sanitario no van (se avisa
+    cuáles quedaron afuera; sus volcados siguen). Odontología se reconoce también como estomatología,
+    bucomaxilofacial, ortodoncia, etc., para que no caiga en Clínica general por la unidad.
+  - Ecografía y radiología van juntas en la fila "Diagnóstico por imagen" (Juan 18-dic-2026), sin código
+    de InfoSalud confirmado: se escribe a mano en el Resumen. En la barra lateral es un solo apartado
+    (`modulo-imagenes.ts`) con los dos formularios.
   - Vespertino (50, o 53 en familia) según el turno marcado en el Volcado; el turno solo se pide en
     los servicios que InfoSalud separa (clínica, familia, pediatría, tocoginecología, oftalmología,
     traumatología). Sin marcar va a la mañana, con aviso.
   - El recuadro de horas suma por profesión (`horas-profesion.ts`).
+- Recursos humanos (Juan 18-dic-2026): una planilla por división del Resumen (`divisionRrhh` en
+  `infosalud.ts`: misma fila, código y turno), y aparte Odontología, Enfermería, Laboratorio... Las horas
+  asistenciales y otras de cada día salen del Volcado del profesional (en verde, se corrigen a mano) y
+  se avisa si el total no coincide con la fila del Resumen.
 - CAPS: cada archivo (o cada establecimiento dentro de un archivo) se separa. Con más de un CAPS
   cargado hay un selector en la barra lateral y todo (formularios, C-2, lista de profesionales) es del
   CAPS elegido. Lo escrito a mano se guarda por CAPS (alcance con '|caps', ver `registros.ts`).

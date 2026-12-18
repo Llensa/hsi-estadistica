@@ -1,5 +1,5 @@
 import { normClave } from './columnas';
-import { primeraEspecialidad } from './infosalud';
+import { DIAGNOSTICO_POR_IMAGEN, esOdontologia, primeraEspecialidad } from './infosalud';
 
 /**
  * Horas del mes agrupadas por profesión, para el recuadro del Resumen Estadístico Mensual.
@@ -16,7 +16,7 @@ const PROFESIONES: { nombre: string; claves: string[] }[] = [
   { nombre: 'Fonoaudiología', claves: ['fonoaudiolog'] },
   { nombre: 'Kinesiología', claves: ['kinesiolog', 'fisioterap', 'fisiatr'] },
   { nombre: 'Nutrición', claves: ['nutricion'] },
-  { nombre: 'Odontología', claves: ['odontolog', 'odontopediatr', 'ortodonc'] },
+  { nombre: DIAGNOSTICO_POR_IMAGEN, claves: ['imagen', 'ecograf', 'radiolog', 'rayos', 'tomograf', 'mamograf'] },
   { nombre: 'Obstetricia', claves: ['obstetricia', 'obstetra', 'obstetrica'] },
   { nombre: 'Enfermería', claves: ['enfermeri'] },
   { nombre: 'Trabajo social', claves: ['trabajo social', 'servicio social'] },
@@ -28,6 +28,7 @@ export function profesionDe(servicio: string): string {
   const s = normClave(primeraEspecialidad(servicio));
   // 'Tocoginecología y obstetricia' es de médicos
   if (s.includes('tocoginecolog') || s.includes('ginecolog')) return MEDICOS;
+  if (esOdontologia(s)) return 'Odontología';
   return PROFESIONES.find((p) => p.claves.some((c) => s.includes(c)))?.nombre ?? MEDICOS;
 }
 

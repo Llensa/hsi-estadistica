@@ -14,7 +14,7 @@ import { FILAS_POR_HOJA, HojaResumen } from './hoja-resumen';
   template: `
     <app-barra-formulario
       titulo="Resumen Estadístico Mensual de Consultas Ambulatorias"
-      descripcion="Una fila por servicio y especificación de InfoSalud, con su código (por ejemplo 99-3 Medicina de familia, 199-50 Pediatría vespertina). La mañana o la tarde sale del turno marcado en cada Volcado. Cada profesional va por su especialidad; si es general (Médico, Salud pública, Emergentología...), por el servicio donde atiende en HSI (Unidad jerárquica). Enfermería, odontología, laboratorio e imágenes no van. Suma los volcados de todos los profesionales del servicio, incluidas las horas, los programas y las correcciones cargadas a mano en cada volcado. El código se puede corregir y la corrección queda guardada."
+      descripcion="Una fila por servicio y especificación de InfoSalud, con su código (por ejemplo 99-3 Medicina de familia, 199-50 Pediatría vespertina). La mañana o la tarde sale del turno marcado en cada Volcado. Cada profesional va por su especialidad; si es general (Médico, Salud pública, Emergentología...), por el servicio donde atiende en HSI (Unidad jerárquica). Ecografía y radiología van juntas en Diagnóstico por imagen (su código de InfoSalud se escribe a mano). Enfermería, odontología y laboratorio no van. Suma los volcados de todos los profesionales del servicio, incluidas las horas, los programas y las correcciones cargadas a mano en cada volcado. El código se puede corregir y la corrección queda guardada."
       etiquetaImprimir="Imprimir resumen"
     >
       @if (horas().profesiones.length > 0) {

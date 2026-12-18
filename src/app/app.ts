@@ -3,10 +3,9 @@ import { AvisoResponsabilidad } from './components/aviso-responsabilidad';
 import { DialogoConfirmar } from './components/dialogo-confirmar';
 import { Dropzone } from './components/dropzone';
 import { ModuloC2 } from './components/modulo-c2';
-import { ModuloEcografia } from './components/modulo-ecografia';
+import { ModuloImagenes } from './components/modulo-imagenes';
 import { ModuloLaboratorio } from './components/modulo-laboratorio';
 import { ModuloObras } from './components/modulo-obras';
-import { ModuloRadiologia } from './components/modulo-radiologia';
 import { ModuloResumen } from './components/modulo-resumen';
 import { ModuloRrhh } from './components/modulo-rrhh';
 import { ModuloVolcado } from './components/modulo-volcado';
@@ -14,7 +13,7 @@ import { Sidebar } from './components/sidebar';
 import { Estado } from './core/estado';
 
 /** Formularios que se pueden completar a mano aunque no haya archivos de HSI */
-const SOLO_MANUAL = ['ecografia', 'radiologia', 'laboratorio', 'rrhh'];
+const SOLO_MANUAL = ['imagenes', 'laboratorio', 'rrhh'];
 
 @Component({
   selector: 'app-root',
@@ -23,10 +22,9 @@ const SOLO_MANUAL = ['ecografia', 'radiologia', 'laboratorio', 'rrhh'];
     DialogoConfirmar,
     Dropzone,
     ModuloC2,
-    ModuloEcografia,
+    ModuloImagenes,
     ModuloLaboratorio,
     ModuloObras,
-    ModuloRadiologia,
     ModuloResumen,
     ModuloRrhh,
     ModuloVolcado,
